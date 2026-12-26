@@ -138,7 +138,7 @@
     sets: new Set(["A", "A-APP", "B", "C", "D"]),
     status: "all",
     shuffleQuestions: true,
-    shuffleOptions: false,
+    shuffleOptions: true,
     limit: 40,
   };
 
@@ -388,7 +388,7 @@
     }, 1000);
   }
 
-  function startSession({ title, mode, questions, timeLimitSec = 0, shuffleOptions = false, setKey = null }) {
+  function startSession({ title, mode, questions, timeLimitSec = 0, shuffleOptions = true, setKey = null }) {
     if (!questions.length) {
       showToast("No questions match your current filters");
       return;
@@ -1401,7 +1401,13 @@
             showFeedback
               ? `<div class="rationale-box ${isCorrect ? "is-correct" : "is-wrong"}">
                   <div class="rationale-head">
-                    ${isCorrect ? "✓ Correct" : `✕ Incorrect — Official: ${officialLabel}`}
+                    ${
+                      isCorrect
+                        ? session.shuffleOptions && displayedOfficial.join(",") !== origOfficial.join(",")
+                          ? `✓ Correct (original ${origOfficial.join(", ")})`
+                          : "✓ Correct"
+                        : `✕ Incorrect — Official: ${officialLabel}`
+                    }
                   </div>
                   <div class="rationale-body md-content">
                     ${renderMarkdown(q.rationale)}
