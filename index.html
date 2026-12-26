@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ISTQB CTFL v4.0.1 — Exam Practice</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Global Header (hidden during active quiz so only 1 focused bar sits on top) -->
+    <header class="topbar" id="global-topbar">
+      <div class="topbar-inner">
+        <button class="brand" id="btn-home" type="button" title="Practice">
+          <span class="brand-badge">CTFL</span>
+          <strong class="brand-title">ISTQB v4.0.1</strong>
+        </button>
+
+        <nav class="main-nav" aria-label="Primary">
+          <button class="nav-tab active" data-tab="practice" type="button">Practice</button>
+          <button class="nav-tab" data-tab="progress" type="button">Progress</button>
+          <button class="nav-tab" data-tab="history" type="button">History</button>
+        </nav>
+
+        <div class="topbar-actions">
+          <button class="icon-btn" id="btn-shortcuts" type="button" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>
+          </button>
+          <button class="icon-btn" id="btn-theme" type="button" title="Toggle theme" aria-label="Toggle theme">
+            <svg class="icon-sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+            <svg class="icon-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Dynamic View -->
+    <main id="main-view" class="main-view"></main>
+
+    <!-- Minimal ISTQB Attribution Footer -->
+    <footer class="app-footer" id="global-footer">
+      <div class="footer-inner">
+        <span>Official Sample Exams &amp; Rationales © International Software Testing Qualifications Board (ISTQB®), CTFL v4.0 / v4.0.1 (non-commercial personal study use).</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Diagram Lightbox Modal -->
+  <div id="lightbox" class="modal-backdrop" hidden>
+    <div class="modal-dialog modal-lightbox" role="dialog" aria-modal="true" aria-label="Diagram preview">
+      <div class="modal-header">
+        <strong id="lightbox-title">Diagram</strong>
+        <button class="icon-btn" id="lightbox-close" type="button" aria-label="Close">✕</button>
+      </div>
+      <div class="lightbox-body">
+        <img id="lightbox-img" src="" alt="Exam diagram" />
+      </div>
+    </div>
+  </div>
+
+  <!-- Keyboard Shortcuts Modal -->
+  <div id="shortcuts-modal" class="modal-backdrop" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts">
+      <div class="modal-header">
+        <strong>Keyboard Shortcuts</strong>
+        <button class="icon-btn" id="shortcuts-close" type="button" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body shortcuts-list">
+        <div class="shortcut-row"><span>Select / toggle option</span><span><kbd>A</kbd>–<kbd>E</kbd> or <kbd>1</kbd>–<kbd>5</kbd></span></div>
+        <div class="shortcut-row"><span>Previous / Next question</span><span><kbd>←</kbd> / <kbd>→</kbd></span></div>
+        <div class="shortcut-row"><span>Next question / Submit</span><kbd>Enter</kbd></div>
+        <div class="shortcut-row"><span>Flag for review</span><kbd>F</kbd></div>
+        <div class="shortcut-row"><span>Bookmark (Study)</span><kbd>B</kbd></div>
+        <div class="shortcut-row"><span>Cross out distractor</span><span>Right-click option or <kbd>×</kbd></span></div>
+        <div class="shortcut-row"><span>Close dialog</span><kbd>Esc</kbd></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm Modal -->
+  <div id="confirm-modal" class="modal-backdrop" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <strong id="confirm-title">Confirm</strong>
+        <button class="icon-btn" id="confirm-close" type="button" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body" id="confirm-body"></div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" id="confirm-cancel" type="button">Cancel</button>
+        <button class="btn btn-primary" id="confirm-ok" type="button">Continue</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Notice Toast -->
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <!-- Exam Data Bundle (works natively on file:// with zero server setup) -->
+  <script src="data/exams.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
