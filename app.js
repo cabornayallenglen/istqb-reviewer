@@ -251,6 +251,20 @@
       .trim();
   }
 
+  const PRELOADED_URLS = new Set();
+  function preloadImages(questions) {
+    for (const q of questions) {
+      for (const src of [q.image, q.rationaleImage]) {
+        if (src && !PRELOADED_URLS.has(src)) {
+          PRELOADED_URLS.add(src);
+          const img = new Image();
+          img.decoding = "async";
+          img.src = src;
+        }
+      }
+    }
+  }
+
   function shuffle(arr) {
     const a = arr.slice();
     for (let i = a.length - 1; i > 0; i--) {
@@ -575,6 +589,7 @@
     };
 
     currentView = "quiz";
+    preloadImages(questions);
     persistActiveSession();
     startTimerLoop();
     render();
@@ -628,6 +643,7 @@
     };
 
     currentView = "quiz";
+    preloadImages(restoredItems.map((it) => it.q));
     startTimerLoop();
     render();
     window.scrollTo(0, 0);
@@ -1451,7 +1467,8 @@
 
     const parsedRationale = showFeedback ? splitRationale(q.rationale, item.displayOptions) : null;
     const hasSharedRationale = !!(parsedRationale && (parsedRationale.preamble || q.rationaleImage));
-    const showTimer = !session.timerHidden;
+    const isExamMode = session.mode === "exam";
+    const showTimer = isExamMode && !session.timerHidden;
 
     const flagSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="${item.flagged ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>`;
     const saveSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="${isBookmarked ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
@@ -1463,7 +1480,6 @@
             <button class="icon-btn" id="btn-quit-session" type="button" title="Pause & exit" aria-label="Pause and exit">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
             </button>
-            <span class="quiz-header-title">${escapeHtml(session.title)}</span>
           </div>
 
           <button class="mobile-nav-trigger" id="btn-mobile-nav" type="button" aria-expanded="${session.mobileNavOpen}">
@@ -1475,7 +1491,11 @@
             ${
               showTimer
                 ? `<button class="timer-btn" id="quiz-timer" type="button" title="Click to hide timer"></button>`
-                : ""
+                : isExamMode
+                  ? `<button class="icon-btn desktop-only-ctrl" id="btn-show-timer" type="button" title="Show timer" aria-label="Show timer">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                    </button>`
+                  : ""
             }
             <button class="btn btn-subtle btn-sm desktop-only-ctrl" id="btn-finish-session" type="button">${submitLabel}</button>
             <button class="icon-btn desktop-only-ctrl" id="btn-quiz-sound" type="button" title="Toggle sound" aria-label="Toggle sound">
@@ -1498,7 +1518,7 @@
                 session.menuOpen
                   ? `<div class="quiz-menu" role="menu">
                       <button class="quiz-menu-item primary" id="menu-finish" type="button" role="menuitem">${submitLabel} session</button>
-                      <button class="quiz-menu-item" id="menu-timer" type="button" role="menuitem">${showTimer ? "Hide timer" : "Show timer"}</button>
+                      ${isExamMode ? `<button class="quiz-menu-item" id="menu-timer" type="button" role="menuitem">${showTimer ? "Hide timer" : "Show timer"}</button>` : ""}
                       <button class="quiz-menu-item" id="menu-sound" type="button" role="menuitem">Sound: ${progress.soundEnabled !== false ? "On" : "Off"}</button>
                       <button class="quiz-menu-item" id="menu-theme" type="button" role="menuitem">Theme: ${progress.theme === "dark" ? "Dark" : "Light"}</button>
                     </div>`
@@ -1678,6 +1698,14 @@
     if (timerBtn) {
       timerBtn.onclick = () => {
         session.timerHidden = true;
+        persistActiveSession();
+        renderQuiz();
+      };
+    }
+    const showTimerBtn = document.getElementById("btn-show-timer");
+    if (showTimerBtn) {
+      showTimerBtn.onclick = () => {
+        session.timerHidden = false;
         persistActiveSession();
         renderQuiz();
       };
@@ -2343,4 +2371,8 @@
   applyTheme();
   applySoundUI();
   render();
+  // Warm diagram cache in background so diagram questions render instantaneously
+  const idlePreload = () => preloadImages(ALL_QUESTIONS);
+  if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(idlePreload);
+  else setTimeout(idlePreload, 400);
 })();

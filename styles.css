@@ -723,14 +723,6 @@ button, a, select, [role="button"] {
   min-width: 0;
 }
 
-.quiz-header-title {
-  font-size: 14.5px;
-  font-weight: 700;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .quiz-header-right {
   display: flex;
   align-items: center;
@@ -1873,12 +1865,23 @@ kbd {
   body.in-quiz .toast {
     bottom: calc(68px + env(safe-area-inset-bottom, 0px));
   }
-  .quiz-header-title,
   .desktop-only-ctrl {
     display: none;
   }
+  .quiz-header-inner {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+  }
+  .quiz-header-left {
+    justify-self: start;
+  }
   .mobile-nav-trigger {
     display: inline-flex;
+    justify-self: center;
+  }
+  .quiz-header-right {
+    justify-self: end;
   }
   .quiz-menu-wrap {
     display: block;
