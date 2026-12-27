@@ -862,7 +862,6 @@
       }
 
       <div class="sets-toolbar">
-        <span class="sets-toolbar-title">Sample Exams</span>
         <div class="main-nav" role="group" aria-label="Sample exam mode">
           <button class="nav-tab ${progress.practiceMode !== "exam" ? "active" : ""}" data-set-mode="study" type="button">Study</button>
           <button class="nav-tab ${progress.practiceMode === "exam" ? "active" : ""}" data-set-mode="exam" type="button">Exam</button>
