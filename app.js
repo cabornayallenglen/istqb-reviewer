@@ -41,6 +41,7 @@
     return {
       theme: "light",
       examMinutes: 60,
+      practiceMode: "study",
       stats: {},
       bookmarks: [],
       history: [],
@@ -860,6 +861,14 @@
           : ""
       }
 
+      <div class="sets-toolbar">
+        <span class="sets-toolbar-title">Sample Exams</span>
+        <div class="main-nav" role="group" aria-label="Sample exam mode">
+          <button class="nav-tab ${progress.practiceMode !== "exam" ? "active" : ""}" data-set-mode="study" type="button">Study</button>
+          <button class="nav-tab ${progress.practiceMode === "exam" ? "active" : ""}" data-set-mode="exam" type="button">Exam</button>
+        </div>
+      </div>
+
       <section class="sets-grid">
         ${sets
           .map((s) => {
@@ -875,8 +884,7 @@
                 <div class="set-card-meta">${s.questions.length} Qs · ${seenCount} seen · ${bestStr}</div>
               </div>
               <div class="set-card-actions">
-                <button class="btn btn-primary btn-sm" data-launch-set="${s.key}" data-mode="exam" type="button">Exam</button>
-                <button class="btn btn-secondary btn-sm" data-launch-set="${s.key}" data-mode="study" type="button">Study</button>
+                <button class="btn btn-primary btn-sm" data-launch-set="${s.key}" type="button">Start</button>
               </div>
             </div>`;
           })
@@ -908,10 +916,18 @@
       saveProgress();
     };
 
+    main.querySelectorAll("[data-set-mode]").forEach((btn) => {
+      btn.onclick = () => {
+        progress.practiceMode = btn.getAttribute("data-set-mode");
+        saveProgress();
+        renderPracticeTab();
+      };
+    });
+
     main.querySelectorAll("[data-launch-set]").forEach((btn) => {
       btn.onclick = () => {
         const key = btn.getAttribute("data-launch-set");
-        const mode = btn.getAttribute("data-mode");
+        const mode = progress.practiceMode === "exam" ? "exam" : "study";
         const found = sets.find((s) => s.key === key);
         if (!found) return;
         const mins = key === "A-APP" && progress.examMinutes > 0
