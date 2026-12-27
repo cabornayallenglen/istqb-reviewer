@@ -1924,7 +1924,7 @@
               ? `<button class="btn btn-primary" id="btn-retry-missed" type="button">Retry ${missedQs.length} Missed</button>`
               : ""
           }
-          <button class="btn btn-secondary" id="btn-results-home" type="button">Done</button>
+          <button class="btn ${missedQs.length > 0 ? "btn-secondary" : "btn-primary"}" id="btn-results-home" type="button">Done</button>
         </div>
       </section>
 
