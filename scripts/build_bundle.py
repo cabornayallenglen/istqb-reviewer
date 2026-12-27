@@ -1,8 +1,11 @@
-"""Validate data/set_*.json and bundle into data/exams.js for zero-server file:// loading."""
+"""Validate data/set_*.json and bundle into data/exams.js (with optimized inline diagrams)."""
+import base64
+import io
 import json
 import os
 import re
 import sys
+from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(ROOT, "data")
@@ -85,12 +88,56 @@ if errors:
         print("  -", e)
     sys.exit(1)
 
+def inline_diagram_uri(full_path):
+    """Optimize diagram to smallest lossless WebP or 8-bit PNG and return a data URI."""
+    im = Image.open(full_path)
+    candidates = []
+
+    # Candidate 1: Lossless WebP (pixel-perfect, supported in all modern desktop & mobile browsers)
+    buf_webp = io.BytesIO()
+    im.save(buf_webp, format="WEBP", lossless=True, quality=100, method=6)
+    candidates.append(("image/webp", buf_webp.getvalue()))
+
+    # Candidate 2: Quantized 8-bit palette PNG (universal fallback if smaller)
+    buf_png = io.BytesIO()
+    im.convert("RGB").quantize(colors=32, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE).save(
+        buf_png, format="PNG", optimize=True
+    )
+    candidates.append(("image/png", buf_png.getvalue()))
+
+    mime, raw = min(candidates, key=lambda item: len(item[1]))
+    b64 = base64.b64encode(raw).decode("ascii")
+    return f"data:{mime};base64,{b64}", len(raw), mime
+
+
+raw_img_bytes = 0
+opt_img_bytes = 0
+inlined_cache = {}
+
+for exam in exams:
+    for q in exam["questions"]:
+        for img_field in ("image", "rationaleImage"):
+            img = q.get(img_field)
+            if img:
+                if img not in inlined_cache:
+                    full = os.path.join(ROOT, img.replace("/", os.sep))
+                    raw_img_bytes += os.path.getsize(full)
+                    uri, opt_len, mime = inline_diagram_uri(full)
+                    opt_img_bytes += opt_len
+                    inlined_cache[img] = uri
+                    print(f"  Inlined {img}: {os.path.getsize(full):,} B -> {opt_len:,} B ({mime})")
+                q[img_field] = inlined_cache[img]
+
 out_path = os.path.join(DATA_DIR, "exams.js")
 with open(out_path, "w", encoding="utf-8") as f:
     f.write("// Auto-generated bundle of official ISTQB CTFL v4.0 / v4.0.1 sample exams (Sets A-D)\n")
     f.write("window.ISTQB_EXAMS = ")
-    json.dump(exams, f, ensure_ascii=False, indent=2)
+    json.dump(exams, f, ensure_ascii=False, separators=(",", ":"))
     f.write(";\n")
+
+bundle_kb = os.path.getsize(out_path) / 1024
+print(f"Diagrams total: {raw_img_bytes:,} B raw -> {opt_img_bytes:,} B optimized ({len(inlined_cache)} images)")
+print(f"Bundle size: {bundle_kb:.1f} KB")
 
 total_q = sum(len(e["questions"]) for e in exams)
 by_ch = {}

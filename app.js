@@ -251,20 +251,6 @@
       .trim();
   }
 
-  const PRELOADED_URLS = new Set();
-  function preloadImages(questions) {
-    for (const q of questions) {
-      for (const src of [q.image, q.rationaleImage]) {
-        if (src && !PRELOADED_URLS.has(src)) {
-          PRELOADED_URLS.add(src);
-          const img = new Image();
-          img.decoding = "async";
-          img.src = src;
-        }
-      }
-    }
-  }
-
   function shuffle(arr) {
     const a = arr.slice();
     for (let i = a.length - 1; i > 0; i--) {
@@ -589,7 +575,6 @@
     };
 
     currentView = "quiz";
-    preloadImages(questions);
     persistActiveSession();
     startTimerLoop();
     render();
@@ -643,7 +628,6 @@
     };
 
     currentView = "quiz";
-    preloadImages(restoredItems.map((it) => it.q));
     startTimerLoop();
     render();
     window.scrollTo(0, 0);
@@ -2371,8 +2355,4 @@
   applyTheme();
   applySoundUI();
   render();
-  // Warm diagram cache in background so diagram questions render instantaneously
-  const idlePreload = () => preloadImages(ALL_QUESTIONS);
-  if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(idlePreload);
-  else setTimeout(idlePreload, 400);
 })();
