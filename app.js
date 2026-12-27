@@ -1492,10 +1492,7 @@
             </button>
           </div>
 
-          <button class="mobile-nav-trigger" id="btn-mobile-nav" type="button" aria-expanded="${session.mobileNavOpen}">
-            <span>${session.index + 1} / ${total}</span>
-            <span class="nav-chevron">${session.mobileNavOpen ? "▴" : "▾"}</span>
-          </button>
+          <span class="mobile-header-counter">${session.index + 1} / ${total}</span>
 
           <div class="quiz-header-right">
             ${
@@ -1549,7 +1546,6 @@
           <div class="q-meta-bar">
             <div class="q-meta-text">
               <span>Question ${session.index + 1}</span>
-              ${selectCount > 1 ? `<span class="badge-accent">Select ${selectCount}</span>` : ""}
             </div>
             <div class="q-meta-actions">
               <button class="tool-btn ${item.flagged ? "flagged" : ""}" id="btn-flag" type="button" title="Flag for review (F)">
@@ -1638,10 +1634,13 @@
           }
 
           <div class="q-footer">
-            <button class="btn btn-secondary" id="btn-prev" type="button" ${session.index === 0 ? "disabled" : ""}>← Previous</button>
+            <button class="btn btn-secondary" id="btn-prev" type="button" ${session.index === 0 ? "disabled" : ""}>Previous</button>
+            <button class="btn btn-secondary mobile-nav-trigger ${session.mobileNavOpen ? "active" : ""}" id="btn-mobile-nav" type="button" title="All questions" aria-label="All questions" aria-expanded="${session.mobileNavOpen}">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+            </button>
             ${
               session.index < total - 1
-                ? `<button class="btn btn-primary" id="btn-next" type="button">Next →</button>`
+                ? `<button class="btn btn-primary" id="btn-next" type="button">Next</button>`
                 : `<button class="btn btn-primary" id="btn-last-submit" type="button">${submitLabel}</button>`
             }
           </div>
