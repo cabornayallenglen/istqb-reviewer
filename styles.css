@@ -1007,11 +1007,43 @@ html, body {
 
 .option-item {
   display: flex;
-  align-items: stretch;
+  flex-direction: column;
   border: 1.5px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface);
   transition: border-color 0.14s, background-color 0.14s;
+}
+
+.option-row {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+}
+
+.option-explain {
+  padding: 0 16px 12px 52px;
+  font-size: 13.5px;
+  line-height: 1.58;
+  color: var(--text-muted);
+}
+
+.option-item.correct .option-explain,
+.option-item.wrong .option-explain,
+.option-item.missed-correct .option-explain {
+  color: var(--text);
+}
+
+.option-explain p {
+  margin: 0 0 6px;
+}
+
+.option-explain p:last-child {
+  margin-bottom: 0;
+}
+
+.option-explain pre {
+  margin: 8px 0;
+  font-size: 12.5px;
 }
 
 .option-item:focus-within {
@@ -1177,6 +1209,14 @@ html, body {
 .rationale-box.is-wrong {
   border-left-color: var(--danger);
   background: var(--danger-bg);
+}
+
+.rationale-box.compact {
+  padding: 11px 16px;
+}
+
+.rationale-box.compact .rationale-head {
+  margin-bottom: 0;
 }
 
 .rationale-head {

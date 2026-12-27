@@ -286,6 +286,65 @@
     });
   }
 
+  function remapInlineOptionRefs(text, displayOptions) {
+    if (!text) return "";
+    const keyToDisp = new Map();
+    displayOptions.forEach((opt, idx) => {
+      keyToDisp.set(opt.key.toLowerCase(), (LETTERS[idx] || opt.key).toLowerCase());
+    });
+    return text.replace(/\b(option|answer|choice)\s+([a-e])\b/gi, (match, word, letter) => {
+      const mapped = keyToDisp.get(letter.toLowerCase());
+      if (!mapped) return match;
+      const outLetter = letter === letter.toUpperCase() ? mapped.toUpperCase() : mapped;
+      return `${word} ${outLetter}`;
+    });
+  }
+
+  function splitRationale(raw, displayOptions) {
+    const optKeys = new Set(displayOptions.map((o) => o.key));
+    const lines = String(raw || "").replace(/\r\n/g, "\n").split("\n");
+    const preLines = [];
+    const perOptRaw = {};
+    let currentKey = null;
+    let inCode = false;
+
+    for (const line of lines) {
+      if (line.trim().startsWith("```")) inCode = !inCode;
+      const m = inCode ? null : line.match(/^([a-e])\)\s*(.*)$/);
+      if (m && optKeys.has(m[1]) && !(m[1] in perOptRaw)) {
+        currentKey = m[1];
+        perOptRaw[currentKey] = [m[2]];
+      } else if (currentKey !== null) {
+        perOptRaw[currentKey].push(line);
+      } else {
+        preLines.push(line);
+      }
+    }
+
+    // Fallback if a rationale doesn't match per-option format
+    if (Object.keys(perOptRaw).length === 0) {
+      return {
+        preamble: remapInlineOptionRefs(String(raw || "").trim(), displayOptions),
+        perOption: {},
+      };
+    }
+
+    let preamble = preLines.join("\n").trim();
+    preamble = preamble.replace(/(?:^|\n)\s*(?:Thus|Therefore):?\s*$/i, "").trim();
+    preamble = remapInlineOptionRefs(preamble, displayOptions);
+
+    const perOption = {};
+    for (const [k, chunkLines] of Object.entries(perOptRaw)) {
+      let body = chunkLines.join("\n").trim();
+      body = body.replace(/^(?:Is\s+not\s+correct|Is\s+correct|Incorrect|Correct)\.?\s*/i, "").trim();
+      if (body) {
+        perOption[k] = remapInlineOptionRefs(body, displayOptions);
+      }
+    }
+
+    return { preamble, perOption };
+  }
+
   function showToast(msg) {
     const el = document.getElementById("toast");
     if (!el) return;
@@ -1281,11 +1340,9 @@
       });
 
     const displayedOfficial = displayLettersForKeys(q.correctAnswers, item.displayOptions);
-    const origOfficial = q.correctAnswers.map((k) => k.toUpperCase());
-    const officialLabel =
-      session.shuffleOptions && displayedOfficial.join(",") !== origOfficial.join(",")
-        ? `${displayedOfficial.join(", ")} (original ${origOfficial.join(", ")})`
-        : displayedOfficial.join(", ");
+    const officialLabel = displayedOfficial.join(", ");
+    const parsedRationale = showFeedback ? splitRationale(q.rationale, item.displayOptions) : null;
+    const hasSharedRationale = !!(parsedRationale && (parsedRationale.preamble || q.rationaleImage));
 
     const html = `
       <header class="quiz-header">
@@ -1383,15 +1440,20 @@
                   if (isEliminated) cls += " eliminated";
                 }
 
+                const inlineExplain = showFeedback ? parsedRationale.perOption[opt.key] : "";
+
                 return `
                 <div class="${cls}">
-                  <button class="option-main" type="button" data-opt-key="${escapeHtml(opt.key)}">
-                    <span class="option-key ${selectCount > 1 ? "multi" : ""}">${displayLetter}</span>
-                    <span class="option-text">${formatInlineMd(opt.text)}${tagHtml}</span>
-                  </button>
-                  <button class="option-elim-btn ${showFeedback ? "placeholder" : isEliminated ? "active" : ""}" type="button" data-elim-key="${escapeHtml(opt.key)}" title="${isEliminated ? "Restore option" : "Cross out distractor"}" ${showFeedback ? 'tabindex="-1" aria-hidden="true"' : ""}>
-                    ${isEliminated ? "↺" : "×"}
-                  </button>
+                  <div class="option-row">
+                    <button class="option-main" type="button" data-opt-key="${escapeHtml(opt.key)}">
+                      <span class="option-key ${selectCount > 1 ? "multi" : ""}">${displayLetter}</span>
+                      <span class="option-text">${formatInlineMd(opt.text)}${tagHtml}</span>
+                    </button>
+                    <button class="option-elim-btn ${showFeedback ? "placeholder" : isEliminated ? "active" : ""}" type="button" data-elim-key="${escapeHtml(opt.key)}" title="${isEliminated ? "Restore option" : "Cross out distractor"}" ${showFeedback ? 'tabindex="-1" aria-hidden="true"' : ""}>
+                      ${isEliminated ? "↺" : "×"}
+                    </button>
+                  </div>
+                  ${inlineExplain ? `<div class="option-explain md-content">${renderMarkdown(inlineExplain)}</div>` : ""}
                 </div>`;
               })
               .join("")}
@@ -1399,26 +1461,24 @@
 
           ${
             showFeedback
-              ? `<div class="rationale-box ${isCorrect ? "is-correct" : "is-wrong"}">
+              ? `<div class="rationale-box ${isCorrect ? "is-correct" : "is-wrong"} ${hasSharedRationale ? "" : "compact"}">
                   <div class="rationale-head">
-                    ${
-                      isCorrect
-                        ? session.shuffleOptions && displayedOfficial.join(",") !== origOfficial.join(",")
-                          ? `✓ Correct (original ${origOfficial.join(", ")})`
-                          : "✓ Correct"
-                        : `✕ Incorrect — Official: ${officialLabel}`
-                    }
+                    ${isCorrect ? "✓ Correct" : `✕ Incorrect — Official: ${officialLabel}`}
                   </div>
-                  <div class="rationale-body md-content">
-                    ${renderMarkdown(q.rationale)}
-                    ${
-                      q.rationaleImage
-                        ? `<div class="diagram-box" style="margin-top:12px;">
-                            <img src="${escapeHtml(q.rationaleImage)}" alt="Rationale diagram" data-zoom-img="${escapeHtml(q.rationaleImage)}" data-zoom-title="Annotated Rationale Diagram" />
-                          </div>`
-                        : ""
-                    }
-                  </div>
+                  ${
+                    hasSharedRationale
+                      ? `<div class="rationale-body md-content">
+                          ${parsedRationale.preamble ? renderMarkdown(parsedRationale.preamble) : ""}
+                          ${
+                            q.rationaleImage
+                              ? `<div class="diagram-box" style="margin-top:12px;">
+                                  <img src="${escapeHtml(q.rationaleImage)}" alt="Rationale diagram" data-zoom-img="${escapeHtml(q.rationaleImage)}" data-zoom-title="Annotated Rationale Diagram" />
+                                </div>`
+                              : ""
+                          }
+                        </div>`
+                      : ""
+                  }
                 </div>`
               : ""
           }
@@ -1715,11 +1775,9 @@
                     : q.options;
 
                 const displayedOfficial = displayLettersForKeys(q.correctAnswers, displayOpts);
-                const origOfficial = q.correctAnswers.map((k) => k.toUpperCase());
-                const officialText =
-                  attempt.shuffleOptions && displayedOfficial.join(",") !== origOfficial.join(",")
-                    ? `${displayedOfficial.join(", ")} (orig. ${origOfficial.join(", ")})`
-                    : displayedOfficial.join(", ");
+                const officialText = displayedOfficial.join(", ");
+                const revRationale = isOpen ? splitRationale(q.rationale, displayOpts) : null;
+                const hasRevShared = !!(revRationale && (revRationale.preamble || q.rationaleImage));
 
                 return `
                 <article class="card review-item" id="rev-card-${idx}">
@@ -1772,31 +1830,39 @@
                                   cls += " missed-correct";
                                   tag = `<span class="option-tag is-correct">Correct</span>`;
                                 }
+                                const revExplain = revRationale.perOption[opt.key] || "";
                                 return `
                                 <div class="${cls}">
-                                  <div class="option-main">
-                                    <span class="option-key ${(q.selectCount || 1) > 1 ? "multi" : ""}">${dispLetter}</span>
-                                    <span class="option-text">${formatInlineMd(opt.text)}${tag}</span>
+                                  <div class="option-row">
+                                    <div class="option-main">
+                                      <span class="option-key ${(q.selectCount || 1) > 1 ? "multi" : ""}">${dispLetter}</span>
+                                      <span class="option-text">${formatInlineMd(opt.text)}${tag}</span>
+                                    </div>
                                   </div>
+                                  ${revExplain ? `<div class="option-explain md-content">${renderMarkdown(revExplain)}</div>` : ""}
                                 </div>`;
                               })
                               .join("")}
                           </div>
 
-                          <div class="rationale-box ${it.correct ? "is-correct" : "is-wrong"}">
+                          <div class="rationale-box ${it.correct ? "is-correct" : "is-wrong"} ${hasRevShared ? "" : "compact"}">
                             <div class="rationale-head">
-                              ${(!it.selected || !it.selected.length) ? `Unanswered · Official: ${officialText}` : `Official: ${officialText}`}
+                              ${(!it.selected || !it.selected.length) ? `Unanswered · Official: ${officialText}` : it.correct ? `✓ Correct (${officialText})` : `✕ Official: ${officialText}`}
                             </div>
-                            <div class="rationale-body md-content">
-                              ${renderMarkdown(q.rationale)}
-                              ${
-                                q.rationaleImage
-                                  ? `<div class="diagram-box" style="margin-top:12px;">
-                                      <img src="${escapeHtml(q.rationaleImage)}" alt="Rationale diagram" data-zoom-img="${escapeHtml(q.rationaleImage)}" data-zoom-title="Annotated Rationale Diagram" />
-                                    </div>`
-                                  : ""
-                              }
-                            </div>
+                            ${
+                              hasRevShared
+                                ? `<div class="rationale-body md-content">
+                                    ${revRationale.preamble ? renderMarkdown(revRationale.preamble) : ""}
+                                    ${
+                                      q.rationaleImage
+                                        ? `<div class="diagram-box" style="margin-top:12px;">
+                                            <img src="${escapeHtml(q.rationaleImage)}" alt="Rationale diagram" data-zoom-img="${escapeHtml(q.rationaleImage)}" data-zoom-title="Annotated Rationale Diagram" />
+                                          </div>`
+                                        : ""
+                                    }
+                                  </div>`
+                                : ""
+                            }
                           </div>
                         </div>`
                       : ""
