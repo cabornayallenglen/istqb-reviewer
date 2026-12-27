@@ -53,18 +53,19 @@
     </footer>
   </div>
 
-  <!-- Diagram Lightbox Modal -->
-  <div id="lightbox" class="modal-backdrop" hidden>
-    <div class="modal-dialog modal-lightbox" role="dialog" aria-modal="true" aria-label="Diagram preview">
-      <div class="modal-header">
-        <strong id="lightbox-title">Diagram</strong>
-        <div class="modal-header-actions">
-          <button class="btn btn-subtle btn-sm" id="lightbox-zoom" type="button">100%</button>
-          <button class="icon-btn" id="lightbox-close" type="button" aria-label="Close">✕</button>
-        </div>
-      </div>
-      <div class="lightbox-body" id="lightbox-body">
-        <img id="lightbox-img" src="" alt="Exam diagram" />
+  <!-- Headerless Zoomable Diagram Lightbox -->
+  <div id="lightbox" class="lightbox-overlay" hidden role="dialog" aria-modal="true" aria-label="Diagram viewer">
+    <div class="lightbox-controls">
+      <button class="lightbox-fab" id="lightbox-reset" type="button" title="Reset zoom" aria-label="Reset zoom" hidden>
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+      </button>
+      <button class="lightbox-fab" id="lightbox-close" type="button" title="Close" aria-label="Close">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="lightbox-stage" id="lightbox-stage">
+      <div class="lightbox-frame" id="lightbox-frame">
+        <img id="lightbox-img" src="" alt="Exam diagram" draggable="false" />
       </div>
     </div>
   </div>

@@ -469,19 +469,45 @@
     document.body.classList.toggle("modal-open", anyModal || navOpen);
   }
 
-  function setLightboxZoom(zoomed) {
-    const body = document.getElementById("lightbox-body");
-    const btn = document.getElementById("lightbox-zoom");
-    if (!body || !btn) return;
-    body.classList.toggle("zoomed", zoomed);
-    btn.textContent = zoomed ? "Fit" : "100%";
+  const lb = { scale: 1, tx: 0, ty: 0 };
+
+  function clampLightbox() {
+    lb.scale = Math.min(4, Math.max(1, lb.scale));
+    const frame = document.getElementById("lightbox-frame");
+    if (!frame || lb.scale <= 1.001) {
+      lb.scale = 1;
+      lb.tx = 0;
+      lb.ty = 0;
+      return;
+    }
+    const maxX = (frame.offsetWidth * (lb.scale - 1)) / 2 + 40;
+    const maxY = (frame.offsetHeight * (lb.scale - 1)) / 2 + 40;
+    lb.tx = Math.min(maxX, Math.max(-maxX, lb.tx));
+    lb.ty = Math.min(maxY, Math.max(-maxY, lb.ty));
   }
 
-  function openLightbox(src, title) {
+  function applyLightboxTransform(animate = false) {
+    clampLightbox();
+    const frame = document.getElementById("lightbox-frame");
+    const resetBtn = document.getElementById("lightbox-reset");
+    if (!frame) return;
+    frame.classList.toggle("is-animating", animate);
+    frame.classList.toggle("is-zoomed", lb.scale > 1.01);
+    frame.style.transform = `translate3d(${lb.tx}px, ${lb.ty}px, 0) scale(${lb.scale})`;
+    if (resetBtn) resetBtn.hidden = lb.scale <= 1.01;
+  }
+
+  function resetLightboxZoom(animate = true) {
+    lb.scale = 1;
+    lb.tx = 0;
+    lb.ty = 0;
+    applyLightboxTransform(animate);
+  }
+
+  function openLightbox(src) {
     document.getElementById("lightbox-img").src = src;
-    document.getElementById("lightbox-title").textContent = title || "Diagram";
-    setLightboxZoom(false);
     document.getElementById("lightbox").hidden = false;
+    resetLightboxZoom(false);
     setBodyScrollLock();
   }
 
@@ -2244,14 +2270,148 @@
     document.getElementById("shortcuts-modal").hidden = false;
     setBodyScrollLock();
   };
-  document.getElementById("lightbox-zoom").onclick = () => {
-    const body = document.getElementById("lightbox-body");
-    setLightboxZoom(!body.classList.contains("zoomed"));
-  };
-  document.getElementById("lightbox-img").onclick = () => {
-    const body = document.getElementById("lightbox-body");
-    setLightboxZoom(!body.classList.contains("zoomed"));
-  };
+  document.getElementById("lightbox-reset").onclick = () => resetLightboxZoom(true);
+
+  // Lightbox zoom & pan (touch pinch/drag/double-tap + desktop wheel/drag/double-click)
+  (() => {
+    const stage = document.getElementById("lightbox-stage");
+    const frame = document.getElementById("lightbox-frame");
+    let dragging = false;
+    let moved = false;
+    let startX = 0;
+    let startY = 0;
+    let startTx = 0;
+    let startTy = 0;
+    let pinchStartDist = 0;
+    let pinchStartScale = 1;
+    let lastTapTime = 0;
+
+    const touchDist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+
+    // Tap dark backdrop outside frame to close
+    stage.addEventListener("click", (e) => {
+      if (moved) {
+        moved = false;
+        return;
+      }
+      if (e.target === stage) closeModals();
+    });
+
+    // Desktop wheel zoom
+    stage.addEventListener(
+      "wheel",
+      (e) => {
+        e.preventDefault();
+        const factor = e.deltaY < 0 ? 1.16 : 1 / 1.16;
+        lb.scale *= factor;
+        applyLightboxTransform(false);
+      },
+      { passive: false }
+    );
+
+    // Desktop double-click toggle 1x <-> 1.8x
+    frame.addEventListener("dblclick", (e) => {
+      e.preventDefault();
+      if (lb.scale > 1.05) {
+        resetLightboxZoom(true);
+      } else {
+        lb.scale = 1.8;
+        applyLightboxTransform(true);
+      }
+    });
+
+    // Desktop mouse pan when zoomed
+    frame.addEventListener("mousedown", (e) => {
+      if (lb.scale <= 1.01) return;
+      e.preventDefault();
+      dragging = true;
+      moved = false;
+      startX = e.clientX;
+      startY = e.clientY;
+      startTx = lb.tx;
+      startTy = lb.ty;
+      frame.classList.add("is-dragging");
+      frame.classList.remove("is-animating");
+    });
+
+    window.addEventListener("mousemove", (e) => {
+      if (!dragging) return;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      if (Math.abs(dx) > 3 || Math.abs(dy) > 3) moved = true;
+      lb.tx = startTx + dx;
+      lb.ty = startTy + dy;
+      applyLightboxTransform(false);
+    });
+
+    window.addEventListener("mouseup", () => {
+      if (!dragging) return;
+      dragging = false;
+      frame.classList.remove("is-dragging");
+    });
+
+    // Touch pinch-to-zoom, 1-finger pan, and double-tap zoom
+    stage.addEventListener(
+      "touchstart",
+      (e) => {
+        if (e.touches.length === 2) {
+          pinchStartDist = touchDist(e.touches);
+          pinchStartScale = lb.scale;
+          dragging = false;
+          moved = true;
+          frame.classList.remove("is-animating");
+        } else if (e.touches.length === 1) {
+          const now = Date.now();
+          if (e.target.closest("#lightbox-frame") && now - lastTapTime < 280) {
+            e.preventDefault();
+            lastTapTime = 0;
+            if (lb.scale > 1.05) resetLightboxZoom(true);
+            else {
+              lb.scale = 1.8;
+              applyLightboxTransform(true);
+            }
+            return;
+          }
+          lastTapTime = now;
+          if (lb.scale > 1.01) {
+            dragging = true;
+            moved = false;
+            startX = e.touches[0].clientX;
+            startY = e.touches[0].clientY;
+            startTx = lb.tx;
+            startTy = lb.ty;
+            frame.classList.remove("is-animating");
+          }
+        }
+      },
+      { passive: false }
+    );
+
+    stage.addEventListener(
+      "touchmove",
+      (e) => {
+        if (e.touches.length === 2 && pinchStartDist > 0) {
+          e.preventDefault();
+          lb.scale = pinchStartScale * (touchDist(e.touches) / pinchStartDist);
+          applyLightboxTransform(false);
+        } else if (e.touches.length === 1 && dragging) {
+          e.preventDefault();
+          const dx = e.touches[0].clientX - startX;
+          const dy = e.touches[0].clientY - startY;
+          if (Math.abs(dx) > 3 || Math.abs(dy) > 3) moved = true;
+          lb.tx = startTx + dx;
+          lb.ty = startTy + dy;
+          applyLightboxTransform(false);
+        }
+      },
+      { passive: false }
+    );
+
+    stage.addEventListener("touchend", (e) => {
+      if (e.touches.length < 2) pinchStartDist = 0;
+      if (e.touches.length === 0) dragging = false;
+    });
+  })();
 
   // Close quiz overflow menu on outside click + subtle click sound for UI buttons
   document.addEventListener("click", (e) => {
@@ -2271,7 +2431,7 @@
   document.getElementById("confirm-close").onclick = closeModals;
   document.getElementById("confirm-cancel").onclick = closeModals;
 
-  ["lightbox", "shortcuts-modal", "confirm-modal"].forEach((id) => {
+  ["shortcuts-modal", "confirm-modal"].forEach((id) => {
     document.getElementById(id).addEventListener("click", (e) => {
       if (e.target.id === id) closeModals();
     });
