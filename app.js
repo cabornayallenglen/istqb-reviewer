@@ -98,7 +98,6 @@
           qId: it.q.id,
           displayOptionKeys: it.displayOptions.map((o) => o.key),
           selected: it.selected,
-          eliminated: it.eliminated,
           flagged: it.flagged,
           checked: it.checked,
         })),
@@ -445,6 +444,8 @@
   function applyTheme() {
     document.documentElement.setAttribute("data-theme", progress.theme);
     const isDark = progress.theme === "dark";
+    const metaTheme = document.getElementById("meta-theme-color");
+    if (metaTheme) metaTheme.setAttribute("content", isDark ? "#0b1120" : "#f7f8fa");
     document.querySelectorAll(".icon-sun").forEach((el) => {
       el.style.display = isDark ? "none" : "block";
     });
@@ -459,16 +460,36 @@
     applyTheme();
   }
 
+  function setBodyScrollLock() {
+    const anyModal =
+      !document.getElementById("lightbox").hidden ||
+      !document.getElementById("shortcuts-modal").hidden ||
+      !document.getElementById("confirm-modal").hidden;
+    const navOpen = !!(currentView === "quiz" && session && session.mobileNavOpen);
+    document.body.classList.toggle("modal-open", anyModal || navOpen);
+  }
+
+  function setLightboxZoom(zoomed) {
+    const body = document.getElementById("lightbox-body");
+    const btn = document.getElementById("lightbox-zoom");
+    if (!body || !btn) return;
+    body.classList.toggle("zoomed", zoomed);
+    btn.textContent = zoomed ? "Fit" : "100%";
+  }
+
   function openLightbox(src, title) {
     document.getElementById("lightbox-img").src = src;
     document.getElementById("lightbox-title").textContent = title || "Diagram";
+    setLightboxZoom(false);
     document.getElementById("lightbox").hidden = false;
+    setBodyScrollLock();
   }
 
   function closeModals() {
     document.getElementById("lightbox").hidden = true;
     document.getElementById("shortcuts-modal").hidden = true;
     document.getElementById("confirm-modal").hidden = true;
+    setBodyScrollLock();
   }
 
   function showConfirm({ title, bodyHtml, okLabel = "Continue", okClass = "btn-primary", onConfirm }) {
@@ -479,8 +500,10 @@
     okBtn.className = `btn ${okClass}`;
     const modal = document.getElementById("confirm-modal");
     modal.hidden = false;
+    setBodyScrollLock();
     okBtn.onclick = () => {
       modal.hidden = true;
+      setBodyScrollLock();
       onConfirm();
     };
   }
@@ -505,7 +528,9 @@
         session.remainingSec = Math.max(0, session.timeLimitSec - session.elapsedSec);
         if (session.remainingSec === 180 && session.timerHidden) {
           session.timerHidden = false;
+          renderQuiz();
           showToast("3 minutes remaining");
+          return;
         }
         updateTimerDom();
         if (session.remainingSec <= 0) {
@@ -535,25 +560,25 @@
         q,
         displayOptions: shuffleOptions ? shuffle(q.options) : q.options.slice(),
         selected: [],
-        eliminated: [],
         flagged: false,
         checked: false,
       })),
       index: 0,
       navFilter: "all",
       mobileNavOpen: false,
+      menuOpen: false,
       shuffleOptions,
       timeLimitSec,
       remainingSec: timeLimitSec,
       elapsedSec: 0,
-      timerHidden: false,
+      timerHidden: !(mode === "exam" && timeLimitSec > 0),
     };
 
     currentView = "quiz";
     persistActiveSession();
     startTimerLoop();
     render();
-    window.scrollTo({ top: 0, behavior: "instant" });
+    window.scrollTo(0, 0);
   }
 
   function resumeSavedSession() {
@@ -571,7 +596,6 @@
           q,
           displayOptions: displayOptions.length === q.options.length ? displayOptions : q.options.slice(),
           selected: Array.isArray(it.selected) ? it.selected : [],
-          eliminated: Array.isArray(it.eliminated) ? it.eliminated : [],
           flagged: !!it.flagged,
           checked: !!it.checked,
         };
@@ -595,27 +619,24 @@
       index: Math.min(Math.max(0, Number(snap.index) || 0), restoredItems.length - 1),
       navFilter: snap.navFilter || "all",
       mobileNavOpen: false,
+      menuOpen: false,
       shuffleOptions: !!snap.shuffleOptions,
       timeLimitSec: limit,
       remainingSec: limit > 0 ? Math.max(1, limit - elapsed) : 0,
       elapsedSec: elapsed,
-      timerHidden: !!snap.timerHidden,
+      timerHidden: typeof snap.timerHidden === "boolean" ? snap.timerHidden : !(snap.mode === "exam" && limit > 0),
     };
 
     currentView = "quiz";
     startTimerLoop();
     render();
-    window.scrollTo({ top: 0, behavior: "instant" });
+    window.scrollTo(0, 0);
   }
 
   function updateTimerDom() {
     const el = document.getElementById("quiz-timer");
     if (!el || !session) return;
     el.classList.remove("warn", "danger");
-    if (session.timerHidden) {
-      el.textContent = "Timer";
-      return;
-    }
     if (session.mode === "exam" && session.timeLimitSec > 0) {
       el.textContent = formatTime(session.remainingSec);
       if (session.remainingSec <= 180) el.classList.add("danger");
@@ -647,7 +668,7 @@
     };
     currentView = "results";
     render();
-    window.scrollTo({ top: 0, behavior: "instant" });
+    window.scrollTo(0, 0);
   }
 
   function finishSession(timedOut = false) {
@@ -813,9 +834,9 @@
                 <strong>In progress:</strong> ${escapeHtml(savedSnap.title)} · Q ${Math.min((savedSnap.index || 0) + 1, savedSnap.items.length)}/${savedSnap.items.length}
                 ${savedSnap.mode === "exam" && savedSnap.timeLimitSec > 0 ? ` · ${formatTime(Math.max(0, savedSnap.timeLimitSec - (savedSnap.elapsedSec || 0)))} left` : ""}
               </div>
-              <div style="display:flex;gap:8px;">
+              <div class="resume-bar-actions" style="display:flex;gap:8px;">
                 <button class="btn btn-primary btn-sm" id="btn-resume-session" type="button">Resume</button>
-                <button class="btn btn-ghost btn-sm" id="btn-discard-session" type="button">Discard</button>
+                <button class="btn btn-secondary btn-sm" id="btn-discard-session" type="button">Discard</button>
               </div>
             </div>`
           : ""
@@ -928,7 +949,7 @@
                     </select>
                   </label>
                 </div>
-                <div style="display:flex;gap:8px;">
+                <div class="drawer-footer-actions" style="display:flex;gap:8px;">
                   <button class="btn btn-primary btn-sm" id="btn-custom-study" type="button" ${filteredQs.length === 0 ? "disabled" : ""}>
                     Study (${Math.min(builder.limit, filteredQs.length)})
                   </button>
@@ -979,8 +1000,16 @@
     const discardBtn = document.getElementById("btn-discard-session");
     if (discardBtn) {
       discardBtn.onclick = () => {
-        clearSavedSession();
-        render();
+        showConfirm({
+          title: "Discard Saved Session?",
+          bodyHtml: "<p>Your in-progress answers for this session will be deleted.</p>",
+          okLabel: "Discard",
+          okClass: "btn-danger",
+          onConfirm: () => {
+            clearSavedSession();
+            render();
+          },
+        });
       };
     }
 
@@ -1193,7 +1222,7 @@
       <section class="card">
         ${
           progress.history.length === 0
-            ? `<p style="margin:0;color:var(--text-muted);font-size:14px;">No completed sessions yet.</p>`
+            ? `<p class="empty-state-text">No completed sessions yet.</p>`
             : `<div class="data-table-wrap">
                 <table class="data-table">
                   <thead>
@@ -1208,17 +1237,25 @@
                   </thead>
                   <tbody>
                     ${progress.history
-                      .map(
-                        (h, idx) => `
+                      .map((h, idx) => {
+                        const dateStr = new Date(h.date).toLocaleString([], {
+                          month: "short",
+                          day: "numeric",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        });
+                        const modeLabel = h.mode === "exam" ? "Exam" : "Study";
+                        return `
                       <tr data-open-history="${idx}" tabindex="0">
-                        <td>${new Date(h.date).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</td>
-                        <td><strong>${escapeHtml(h.title)}</strong></td>
-                        <td style="color:var(--text-muted)">${h.mode === "exam" ? "Exam" : "Study"}</td>
-                        <td><strong>${h.score}/${h.total}</strong> (${h.pct}%)</td>
-                        <td>${formatTime(h.elapsedSec)}</td>
-                        <td class="${h.passed ? "text-pass" : "text-fail"}">${h.passed ? "Pass" : "Fail"}</td>
-                      </tr>`
-                      )
+                        <td class="hist-desktop-only">${dateStr}</td>
+                        <td class="hist-title"><strong>${escapeHtml(h.title)}</strong></td>
+                        <td class="hist-desktop-only" style="color:var(--text-muted)">${modeLabel}</td>
+                        <td class="hist-desktop-only"><strong>${h.score}/${h.total}</strong> (${h.pct}%)</td>
+                        <td class="hist-desktop-only">${formatTime(h.elapsedSec)}</td>
+                        <td class="hist-result ${h.passed ? "text-pass" : "text-fail"}">${h.passed ? "Pass" : "Fail"}</td>
+                        <td class="hist-meta">${dateStr} · ${modeLabel} · ${h.score}/${h.total} (${h.pct}%) · ${formatTime(h.elapsedSec)}</td>
+                      </tr>`;
+                      })
                       .join("")}
                   </tbody>
                 </table>
@@ -1313,9 +1350,6 @@
     if (session.mode === "study" && item.checked) return;
 
     const selectCount = item.q.selectCount || 1;
-    // Clear elimination if user selects this option
-    const elimIdx = item.eliminated.indexOf(origKey);
-    if (elimIdx >= 0) item.eliminated.splice(elimIdx, 1);
 
     if (selectCount === 1) {
       item.selected = [origKey];
@@ -1340,6 +1374,7 @@
     // Study mode: reveal answer & rationale immediately once required selections are made
     if (session.mode === "study" && item.selected.length === selectCount) {
       item.checked = true;
+      item.expandedOpts = item.selected.slice();
       const ok = isCorrectSelection(item.selected, item.q.correctAnswers);
       recordQuestionResult(item.q.id, ok);
       saveProgress();
@@ -1349,24 +1384,6 @@
       playSelect();
     }
 
-    persistActiveSession();
-    renderQuiz();
-  }
-
-  function toggleEliminate(origKey) {
-    if (!session) return;
-    const item = session.items[session.index];
-    if (session.mode === "study" && item.checked) return;
-
-    const idx = item.eliminated.indexOf(origKey);
-    if (idx >= 0) {
-      item.eliminated.splice(idx, 1);
-    } else {
-      item.eliminated.push(origKey);
-      // Eliminating a selected option deselects it
-      const selIdx = item.selected.indexOf(origKey);
-      if (selIdx >= 0) item.selected.splice(selIdx, 1);
-    }
     persistActiveSession();
     renderQuiz();
   }
@@ -1384,9 +1401,10 @@
     if (newIdx < 0 || newIdx >= session.items.length) return;
     session.index = newIdx;
     session.mobileNavOpen = false;
+    session.menuOpen = false;
     persistActiveSession();
     renderQuiz();
-    window.scrollTo({ top: 0, behavior: "instant" });
+    window.scrollTo(0, 0);
   }
 
   function promptSubmitSession() {
@@ -1433,38 +1451,69 @@
 
     const parsedRationale = showFeedback ? splitRationale(q.rationale, item.displayOptions) : null;
     const hasSharedRationale = !!(parsedRationale && (parsedRationale.preamble || q.rationaleImage));
+    const showTimer = !session.timerHidden;
 
-    const html = `
+    const flagSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="${item.flagged ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>`;
+    const saveSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="${isBookmarked ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
+
+    const headerHtml = `
       <header class="quiz-header">
         <div class="quiz-header-inner">
           <div class="quiz-header-left">
-            <span class="quiz-header-title">${escapeHtml(session.title)}</span>
-            <button class="btn btn-subtle btn-sm mobile-nav-trigger" id="btn-mobile-nav" type="button">
-              Questions (${answeredCount}/${total}) ▾
+            <button class="icon-btn" id="btn-quit-session" type="button" title="Pause & exit" aria-label="Pause and exit">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
             </button>
+            <span class="quiz-header-title">${escapeHtml(session.title)}</span>
           </div>
+
+          <button class="mobile-nav-trigger" id="btn-mobile-nav" type="button" aria-expanded="${session.mobileNavOpen}">
+            <span>${session.index + 1} / ${total}</span>
+            <span class="nav-chevron">${session.mobileNavOpen ? "▴" : "▾"}</span>
+          </button>
+
           <div class="quiz-header-right">
-            <button class="timer-btn" id="quiz-timer" type="button" title="Click to hide or show timer"></button>
-            <button class="btn btn-primary btn-sm" id="btn-finish-session" type="button">${submitLabel}</button>
-            <button class="btn btn-ghost btn-sm" id="btn-quit-session" type="button">Exit</button>
-            <button class="icon-btn" id="btn-quiz-sound" type="button" title="Toggle sound" aria-label="Toggle sound">
+            ${
+              showTimer
+                ? `<button class="timer-btn" id="quiz-timer" type="button" title="Click to hide timer"></button>`
+                : ""
+            }
+            <button class="btn btn-subtle btn-sm desktop-only-ctrl" id="btn-finish-session" type="button">${submitLabel}</button>
+            <button class="icon-btn desktop-only-ctrl" id="btn-quiz-sound" type="button" title="Toggle sound" aria-label="Toggle sound">
               <svg class="icon-sound-on" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
               <svg class="icon-sound-off" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>
             </button>
-            <button class="icon-btn" id="btn-quiz-shortcuts" type="button" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
+            <button class="icon-btn desktop-only-ctrl" id="btn-quiz-shortcuts" type="button" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>
             </button>
-            <button class="icon-btn" id="btn-quiz-theme" type="button" title="Toggle theme" aria-label="Toggle theme">
+            <button class="icon-btn desktop-only-ctrl" id="btn-quiz-theme" type="button" title="Toggle theme" aria-label="Toggle theme">
               <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
               <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
             </button>
+
+            <div class="quiz-menu-wrap">
+              <button class="icon-btn" id="btn-quiz-menu" type="button" title="More options" aria-label="More options" aria-expanded="${!!session.menuOpen}">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
+              </button>
+              ${
+                session.menuOpen
+                  ? `<div class="quiz-menu" role="menu">
+                      <button class="quiz-menu-item primary" id="menu-finish" type="button" role="menuitem">${submitLabel} session</button>
+                      <button class="quiz-menu-item" id="menu-timer" type="button" role="menuitem">${showTimer ? "Hide timer" : "Show timer"}</button>
+                      <button class="quiz-menu-item" id="menu-sound" type="button" role="menuitem">Sound: ${progress.soundEnabled !== false ? "On" : "Off"}</button>
+                      <button class="quiz-menu-item" id="menu-theme" type="button" role="menuitem">Theme: ${progress.theme === "dark" ? "Dark" : "Light"}</button>
+                    </div>`
+                  : ""
+              }
+            </div>
           </div>
         </div>
         <div class="quiz-progress-line">
           <div class="quiz-progress-fill" style="width:${Math.round((answeredCount / total) * 100)}%"></div>
         </div>
       </header>
+    `;
 
+    const html = `
       <div class="quiz-layout">
         <article class="card question-card">
           <div class="q-meta-bar">
@@ -1474,12 +1523,12 @@
             </div>
             <div class="q-meta-actions">
               <button class="tool-btn ${item.flagged ? "flagged" : ""}" id="btn-flag" type="button" title="Flag for review (F)">
-                ⚑ ${item.flagged ? "Flagged" : "Flag"}
+                ${flagSvg}<span>${item.flagged ? "Flagged" : "Flag"}</span>
               </button>
               ${
                 session.mode === "study"
                   ? `<button class="tool-btn ${isBookmarked ? "bookmarked" : ""}" id="btn-bookmark" type="button" title="Bookmark (B)">
-                      ${isBookmarked ? "★ Saved" : "☆ Save"}
+                      ${saveSvg}<span>${isBookmarked ? "Saved" : "Save"}</span>
                     </button>`
                   : ""
               }
@@ -1492,6 +1541,7 @@
             q.image
               ? `<div class="diagram-box">
                   <img src="${escapeHtml(q.image)}" alt="Question diagram" data-zoom-img="${escapeHtml(q.image)}" data-zoom-title="Question ${session.index + 1} Diagram" />
+                  <div class="diagram-caption">Tap diagram to inspect</div>
                 </div>`
               : ""
           }
@@ -1507,42 +1557,33 @@
               .map((opt, idx) => {
                 const displayLetter = LETTERS[idx] || opt.key;
                 const isSelected = item.selected.includes(opt.key);
-                const isEliminated = item.eliminated.includes(opt.key);
                 const isRightOpt = q.correctAnswers.includes(opt.key);
 
                 let cls = "option-item";
-                let tagHtml = "";
                 if (showFeedback) {
                   cls += " locked";
-                  if (isSelected && isRightOpt) {
-                    cls += " correct";
-                    tagHtml = ` <span class="option-tag is-correct">✓ Correct</span>`;
-                  } else if (isSelected && !isRightOpt) {
-                    cls += " wrong";
-                    tagHtml = ` <span class="option-tag is-wrong">✕ Your pick</span>`;
-                  } else if (!isSelected && isRightOpt) {
-                    cls += " missed-correct";
-                    tagHtml = ` <span class="option-tag is-correct">Correct</span>`;
-                  }
+                  if (isSelected && isRightOpt) cls += " correct";
+                  else if (isSelected && !isRightOpt) cls += " wrong";
+                  else if (!isSelected && isRightOpt) cls += " missed-correct";
                 } else {
                   if (isSelected) cls += " selected";
-                  if (isEliminated) cls += " eliminated";
                 }
 
                 const inlineExplain = showFeedback ? parsedRationale.perOption[opt.key] : "";
+                const isOptOpen = !!(showFeedback && inlineExplain && item.expandedOpts && item.expandedOpts.includes(opt.key));
+                const reserveChev = session.mode === "study";
+                const showChev = !!(showFeedback && inlineExplain);
 
                 return `
                 <div class="${cls}">
                   <div class="option-row">
-                    <button class="option-main" type="button" data-opt-key="${escapeHtml(opt.key)}">
+                    <button class="option-main ${showChev ? "expandable" : ""}" type="button" ${showFeedback ? (inlineExplain ? `data-toggle-explain="${escapeHtml(opt.key)}" aria-expanded="${isOptOpen}"` : "") : `data-opt-key="${escapeHtml(opt.key)}"`}>
                       <span class="option-key ${selectCount > 1 ? "multi" : ""}">${displayLetter}</span>
-                      <span class="option-text">${formatInlineMd(opt.text)}${tagHtml}</span>
-                    </button>
-                    <button class="option-elim-btn ${showFeedback ? "placeholder" : isEliminated ? "active" : ""}" type="button" data-elim-key="${escapeHtml(opt.key)}" title="${isEliminated ? "Restore option" : "Cross out distractor"}" ${showFeedback ? 'tabindex="-1" aria-hidden="true"' : ""}>
-                      ${isEliminated ? "↺" : "×"}
+                      <span class="option-text">${formatInlineMd(opt.text)}</span>
+                      ${reserveChev ? `<span class="option-chevron ${showChev ? "" : "is-hidden"}" aria-hidden="true">${isOptOpen ? "▴" : "▾"}</span>` : ""}
                     </button>
                   </div>
-                  ${inlineExplain ? `<div class="option-explain md-content">${renderMarkdown(inlineExplain)}</div>` : ""}
+                  ${inlineExplain ? `<div class="option-explain md-content" ${isOptOpen ? "" : "hidden"}>${renderMarkdown(inlineExplain)}</div>` : ""}
                 </div>`;
               })
               .join("")}
@@ -1576,9 +1617,10 @@
           </div>
         </article>
 
+        <div class="nav-backdrop ${session.mobileNavOpen ? "open" : ""}" id="nav-backdrop"></div>
         <aside class="card nav-panel ${session.mobileNavOpen ? "open" : ""}">
           <div class="nav-head">
-            <span>Questions</span>
+            <span>${escapeHtml(session.title)}</span>
             <span class="nav-count">${answeredCount}/${total}</span>
           </div>
           <div class="nav-filters">
@@ -1589,7 +1631,7 @@
           <div class="nav-grid">
             ${
               navIndices.length === 0
-                ? `<div style="grid-column:1/-1;font-size:12.5px;color:var(--text-muted);padding:10px 0;text-align:center;">None</div>`
+                ? `<div class="nav-empty-text">None</div>`
                 : navIndices
                     .map(({ it, idx }) => {
                       const need = it.q.selectCount || 1;
@@ -1618,6 +1660,8 @@
       </div>
     `;
 
+    const headerSlot = document.getElementById("quiz-header-slot");
+    headerSlot.innerHTML = headerHtml;
     const main = document.getElementById("main-view");
     main.innerHTML = html;
 
@@ -1627,33 +1671,115 @@
     applyTheme();
     applySoundUI();
     updateTimerDom();
+    setBodyScrollLock();
 
     // Wire quiz events
-    document.getElementById("quiz-timer").onclick = () => {
-      session.timerHidden = !session.timerHidden;
-      persistActiveSession();
-      updateTimerDom();
-    };
-    document.getElementById("btn-quiz-sound").onclick = toggleSound;
-    document.getElementById("btn-quiz-shortcuts").onclick = () => {
-      document.getElementById("shortcuts-modal").hidden = false;
-    };
-    document.getElementById("btn-quiz-theme").onclick = toggleTheme;
+    const timerBtn = document.getElementById("quiz-timer");
+    if (timerBtn) {
+      timerBtn.onclick = () => {
+        session.timerHidden = true;
+        persistActiveSession();
+        renderQuiz();
+      };
+    }
+    const qSoundBtn = document.getElementById("btn-quiz-sound");
+    if (qSoundBtn) qSoundBtn.onclick = toggleSound;
+    const qShortBtn = document.getElementById("btn-quiz-shortcuts");
+    if (qShortBtn) {
+      qShortBtn.onclick = () => {
+        document.getElementById("shortcuts-modal").hidden = false;
+        setBodyScrollLock();
+      };
+    }
+    const qThemeBtn = document.getElementById("btn-quiz-theme");
+    if (qThemeBtn) qThemeBtn.onclick = toggleTheme;
+
+    const menuBtn = document.getElementById("btn-quiz-menu");
+    if (menuBtn) {
+      menuBtn.onclick = (e) => {
+        e.stopPropagation();
+        session.menuOpen = !session.menuOpen;
+        renderQuiz();
+      };
+    }
+    const mFinish = document.getElementById("menu-finish");
+    if (mFinish) {
+      mFinish.onclick = () => {
+        session.menuOpen = false;
+        promptSubmitSession();
+      };
+    }
+    const mTimer = document.getElementById("menu-timer");
+    if (mTimer) {
+      mTimer.onclick = () => {
+        session.timerHidden = !session.timerHidden;
+        session.menuOpen = false;
+        persistActiveSession();
+        renderQuiz();
+      };
+    }
+    const mSound = document.getElementById("menu-sound");
+    if (mSound) {
+      mSound.onclick = () => {
+        toggleSound();
+        session.menuOpen = false;
+        renderQuiz();
+      };
+    }
+    const mTheme = document.getElementById("menu-theme");
+    if (mTheme) {
+      mTheme.onclick = () => {
+        toggleTheme();
+        session.menuOpen = false;
+        renderQuiz();
+      };
+    }
+
     document.getElementById("btn-mobile-nav").onclick = () => {
+      session.menuOpen = false;
       session.mobileNavOpen = !session.mobileNavOpen;
       renderQuiz();
     };
+    const navBackdrop = document.getElementById("nav-backdrop");
+    if (navBackdrop) {
+      navBackdrop.onclick = () => {
+        session.mobileNavOpen = false;
+        renderQuiz();
+      };
+    }
 
     main.querySelectorAll("[data-opt-key]").forEach((btn) => {
       btn.onclick = () => toggleOption(btn.getAttribute("data-opt-key"));
-      btn.oncontextmenu = (e) => {
-        e.preventDefault();
-        toggleEliminate(btn.getAttribute("data-opt-key"));
+    });
+
+    main.querySelectorAll("[data-toggle-explain]").forEach((btn) => {
+      btn.onclick = () => {
+        const key = btn.getAttribute("data-toggle-explain");
+        if (!Array.isArray(item.expandedOpts)) item.expandedOpts = [];
+        const wrap = btn.closest(".option-item");
+        const box = wrap?.querySelector(".option-explain");
+        const chev = btn.querySelector(".option-chevron");
+        const nowOpen = box ? box.hidden : false;
+        if (box) box.hidden = !nowOpen;
+        if (chev) chev.textContent = nowOpen ? "▴" : "▾";
+        btn.setAttribute("aria-expanded", String(nowOpen));
+        const pos = item.expandedOpts.indexOf(key);
+        if (nowOpen && pos < 0) item.expandedOpts.push(key);
+        else if (!nowOpen && pos >= 0) item.expandedOpts.splice(pos, 1);
       };
     });
 
-    main.querySelectorAll("[data-elim-key]").forEach((btn) => {
-      btn.onclick = () => toggleEliminate(btn.getAttribute("data-elim-key"));
+    main.querySelectorAll("[data-rev-explain]").forEach((btn) => {
+      btn.onclick = () => {
+        const wrap = btn.closest(".option-item");
+        const box = wrap?.querySelector(".option-explain");
+        const chev = btn.querySelector(".option-chevron");
+        if (!box) return;
+        const nowOpen = box.hidden;
+        box.hidden = !nowOpen;
+        if (chev) chev.textContent = nowOpen ? "▴" : "▾";
+        btn.setAttribute("aria-expanded", String(nowOpen));
+      };
     });
 
     main.querySelectorAll("[data-zoom-img]").forEach((img) => {
@@ -1748,13 +1874,13 @@
         <div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
             <span class="${attempt.passed ? "badge-pass" : "badge-fail"}">${attempt.passed ? "PASSED" : "NOT PASSED"}</span>
-            <span style="font-size:13.5px;color:var(--text-muted);font-weight:600;">${escapeHtml(attempt.title)}</span>
+            <span class="result-banner-title">${escapeHtml(attempt.title)}</span>
             ${attempt.timedOut ? `<span class="badge-warn">Time expired</span>` : ""}
           </div>
-          <div class="result-score">${attempt.score} / ${attempt.total} <span style="font-size:20px;color:var(--text-muted)">(${attempt.pct}%)</span></div>
+          <div class="result-score">${attempt.score} / ${attempt.total} <span class="result-score-pct">(${attempt.pct}%)</span></div>
           <div class="result-meta">Pass: ${attempt.passMark}/${attempt.total} · Time: ${formatTime(attempt.elapsedSec)}</div>
         </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <div class="result-banner-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
           ${
             missedQs.length > 0
               ? `<button class="btn btn-primary" id="btn-retry-missed" type="button">Retry ${missedQs.length} Missed</button>`
@@ -1811,7 +1937,7 @@
       </section>
 
       <section class="card" style="padding:14px 16px;margin-bottom:16px;">
-        <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);margin-bottom:8px;">Jump to question</div>
+        <div class="results-jump-label">Jump to question</div>
         <div class="summary-strip" style="margin-bottom:0;">
           ${attempt.items
             .map(
@@ -1903,27 +2029,28 @@
                                 const sel = (it.selected || []).includes(opt.key);
                                 const right = q.correctAnswers.includes(opt.key);
                                 let cls = "option-item locked";
-                                let tag = "";
-                                if (sel && right) {
-                                  cls += " correct";
-                                  tag = ` <span class="option-tag is-correct">✓ Correct</span>`;
-                                } else if (sel && !right) {
-                                  cls += " wrong";
-                                  tag = ` <span class="option-tag is-wrong">✕ Your pick</span>`;
-                                } else if (!sel && right) {
-                                  cls += " missed-correct";
-                                  tag = ` <span class="option-tag is-correct">Correct</span>`;
-                                }
+                                if (sel && right) cls += " correct";
+                                else if (sel && !right) cls += " wrong";
+                                else if (!sel && right) cls += " missed-correct";
                                 const revExplain = revRationale.perOption[opt.key] || "";
+                                const revOpen = !!(revExplain && (sel || ((!it.selected || !it.selected.length) && right)));
                                 return `
                                 <div class="${cls}">
                                   <div class="option-row">
-                                    <div class="option-main">
-                                      <span class="option-key ${(q.selectCount || 1) > 1 ? "multi" : ""}">${dispLetter}</span>
-                                      <span class="option-text">${formatInlineMd(opt.text)}${tag}</span>
-                                    </div>
+                                    ${
+                                      revExplain
+                                        ? `<button class="option-main expandable" type="button" data-rev-explain="1" aria-expanded="${revOpen}">
+                                            <span class="option-key ${(q.selectCount || 1) > 1 ? "multi" : ""}">${dispLetter}</span>
+                                            <span class="option-text">${formatInlineMd(opt.text)}</span>
+                                            <span class="option-chevron" aria-hidden="true">${revOpen ? "▴" : "▾"}</span>
+                                          </button>`
+                                        : `<div class="option-main">
+                                            <span class="option-key ${(q.selectCount || 1) > 1 ? "multi" : ""}">${dispLetter}</span>
+                                            <span class="option-text">${formatInlineMd(opt.text)}</span>
+                                          </div>`
+                                    }
                                   </div>
-                                  ${revExplain ? `<div class="option-explain md-content">${renderMarkdown(revExplain)}</div>` : ""}
+                                  ${revExplain ? `<div class="option-explain md-content" ${revOpen ? "" : "hidden"}>${renderMarkdown(revExplain)}</div>` : ""}
                                 </div>`;
                               })
                               .join("")}
@@ -1973,7 +2100,7 @@
       resultView = null;
       currentView = "dashboard";
       render();
-      window.scrollTo({ top: 0, behavior: "instant" });
+      window.scrollTo(0, 0);
     };
 
     main.querySelectorAll("[data-jump-rev]").forEach((btn) => {
@@ -2032,6 +2159,19 @@
       };
     });
 
+    main.querySelectorAll("[data-rev-explain]").forEach((btn) => {
+      btn.onclick = () => {
+        const wrap = btn.closest(".option-item");
+        const box = wrap?.querySelector(".option-explain");
+        const chev = btn.querySelector(".option-chevron");
+        if (!box) return;
+        const nowOpen = box.hidden;
+        box.hidden = !nowOpen;
+        if (chev) chev.textContent = nowOpen ? "▴" : "▾";
+        btn.setAttribute("aria-expanded", String(nowOpen));
+      };
+    });
+
     main.querySelectorAll("[data-zoom-img]").forEach((img) => {
       img.onclick = () => openLightbox(img.getAttribute("data-zoom-img"), img.getAttribute("data-zoom-title"));
     });
@@ -2042,7 +2182,12 @@
     const inQuiz = currentView === "quiz" && !!session;
     document.getElementById("global-topbar").hidden = inQuiz;
     document.getElementById("global-footer").hidden = inQuiz;
+    if (!inQuiz) {
+      document.getElementById("quiz-header-slot").innerHTML = "";
+    }
     document.getElementById("main-view").classList.toggle("quiz-mode", inQuiz);
+    document.body.classList.toggle("in-quiz", inQuiz);
+    setBodyScrollLock();
 
     document.querySelectorAll(".nav-tab").forEach((tab) => {
       tab.classList.toggle("active", currentView === "dashboard" && tab.getAttribute("data-tab") === activeTab);
@@ -2077,7 +2222,7 @@
       currentView = "dashboard";
       activeTab = tab.getAttribute("data-tab");
       render();
-      window.scrollTo({ top: 0, behavior: "instant" });
+      window.scrollTo(0, 0);
     };
   });
 
@@ -2085,14 +2230,27 @@
   document.getElementById("btn-theme").onclick = toggleTheme;
   document.getElementById("btn-shortcuts").onclick = () => {
     document.getElementById("shortcuts-modal").hidden = false;
+    setBodyScrollLock();
+  };
+  document.getElementById("lightbox-zoom").onclick = () => {
+    const body = document.getElementById("lightbox-body");
+    setLightboxZoom(!body.classList.contains("zoomed"));
+  };
+  document.getElementById("lightbox-img").onclick = () => {
+    const body = document.getElementById("lightbox-body");
+    setLightboxZoom(!body.classList.contains("zoomed"));
   };
 
-  // Subtle click sound for UI buttons (options & sound toggle play their own sounds)
+  // Close quiz overflow menu on outside click + subtle click sound for UI buttons
   document.addEventListener("click", (e) => {
+    if (currentView === "quiz" && session && session.menuOpen && !e.target.closest(".quiz-menu-wrap")) {
+      session.menuOpen = false;
+      renderQuiz();
+    }
     const btn = e.target.closest("button");
     if (!btn || btn.disabled) return;
-    if (btn.classList.contains("option-main")) return;
-    if (btn.id === "btn-sound" || btn.id === "btn-quiz-sound") return;
+    if (btn.classList.contains("option-main") && !btn.classList.contains("expandable")) return;
+    if (btn.id === "btn-sound" || btn.id === "btn-quiz-sound" || btn.id === "menu-sound") return;
     playClick();
   });
 
@@ -2110,6 +2268,11 @@
   document.addEventListener("keydown", (e) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === "Escape") {
+      if (currentView === "quiz" && session && (session.mobileNavOpen || session.menuOpen)) {
+        session.mobileNavOpen = false;
+        session.menuOpen = false;
+        renderQuiz();
+      }
       closeModals();
       return;
     }
@@ -2124,6 +2287,7 @@
 
     if (e.key === "?") {
       document.getElementById("shortcuts-modal").hidden = false;
+      setBodyScrollLock();
       return;
     }
 
