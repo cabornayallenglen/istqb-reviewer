@@ -40,6 +40,7 @@
   function defaultProgress() {
     return {
       theme: "light",
+      soundEnabled: true,
       examMinutes: 60,
       practiceMode: "study",
       stats: {},
@@ -362,6 +363,84 @@
     return true;
   }
 
+  // ==================== SOUND ENGINE (WEB AUDIO API) ====================
+  let audioCtx = null;
+
+  function getAudioCtx() {
+    if (!progress.soundEnabled) return null;
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    if (!audioCtx) audioCtx = new Ctx();
+    if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+    return audioCtx;
+  }
+
+  function playTone({ freq, endFreq = null, type = "sine", duration = 0.08, volume = 0.06, delay = 0 }) {
+    const ctx = getAudioCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime + delay;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (endFreq !== null) {
+      osc.frequency.exponentialRampToValueAtTime(endFreq, now + duration);
+    }
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(volume, now + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + duration + 0.01);
+  }
+
+  function playClick() {
+    playTone({ freq: 660, endFreq: 420, type: "triangle", duration: 0.028, volume: 0.04 });
+  }
+
+  function playSelect() {
+    playTone({ freq: 520, endFreq: 640, type: "sine", duration: 0.036, volume: 0.05 });
+  }
+
+  function playCorrect() {
+    playTone({ freq: 523.25, type: "triangle", duration: 0.11, volume: 0.075, delay: 0 });
+    playTone({ freq: 659.25, type: "sine", duration: 0.16, volume: 0.08, delay: 0.065 });
+  }
+
+  function playWrong() {
+    playTone({ freq: 210, endFreq: 175, type: "triangle", duration: 0.11, volume: 0.07, delay: 0 });
+    playTone({ freq: 165, endFreq: 135, type: "triangle", duration: 0.15, volume: 0.075, delay: 0.075 });
+  }
+
+  function playResult(passed) {
+    if (passed) {
+      playTone({ freq: 523.25, type: "triangle", duration: 0.12, volume: 0.07, delay: 0 });
+      playTone({ freq: 659.25, type: "triangle", duration: 0.12, volume: 0.075, delay: 0.08 });
+      playTone({ freq: 783.99, type: "sine", duration: 0.22, volume: 0.08, delay: 0.16 });
+    } else {
+      playTone({ freq: 311.13, type: "triangle", duration: 0.14, volume: 0.06, delay: 0 });
+      playTone({ freq: 261.63, type: "sine", duration: 0.22, volume: 0.06, delay: 0.11 });
+    }
+  }
+
+  function applySoundUI() {
+    const on = progress.soundEnabled !== false;
+    document.querySelectorAll(".icon-sound-on").forEach((el) => {
+      el.style.display = on ? "block" : "none";
+    });
+    document.querySelectorAll(".icon-sound-off").forEach((el) => {
+      el.style.display = on ? "none" : "block";
+    });
+  }
+
+  function toggleSound() {
+    progress.soundEnabled = !progress.soundEnabled;
+    saveProgress();
+    applySoundUI();
+    if (progress.soundEnabled) playSelect();
+  }
+
   // ==================== THEME & MODALS ====================
   function applyTheme() {
     document.documentElement.setAttribute("data-theme", progress.theme);
@@ -621,6 +700,7 @@
 
     session = null;
     clearSavedSession();
+    playResult(passed);
     openResultsView(attempt);
   }
 
@@ -1263,6 +1343,10 @@
       const ok = isCorrectSelection(item.selected, item.q.correctAnswers);
       recordQuestionResult(item.q.id, ok);
       saveProgress();
+      if (ok) playCorrect();
+      else playWrong();
+    } else {
+      playSelect();
     }
 
     persistActiveSession();
@@ -1355,7 +1439,6 @@
         <div class="quiz-header-inner">
           <div class="quiz-header-left">
             <span class="quiz-header-title">${escapeHtml(session.title)}</span>
-            <span class="quiz-header-pos">Q ${session.index + 1}/${total}</span>
             <button class="btn btn-subtle btn-sm mobile-nav-trigger" id="btn-mobile-nav" type="button">
               Questions (${answeredCount}/${total}) ▾
             </button>
@@ -1364,6 +1447,10 @@
             <button class="timer-btn" id="quiz-timer" type="button" title="Click to hide or show timer"></button>
             <button class="btn btn-primary btn-sm" id="btn-finish-session" type="button">${submitLabel}</button>
             <button class="btn btn-ghost btn-sm" id="btn-quit-session" type="button">Exit</button>
+            <button class="icon-btn" id="btn-quiz-sound" type="button" title="Toggle sound" aria-label="Toggle sound">
+              <svg class="icon-sound-on" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+              <svg class="icon-sound-off" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>
+            </button>
             <button class="icon-btn" id="btn-quiz-shortcuts" type="button" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>
             </button>
@@ -1382,11 +1469,7 @@
         <article class="card question-card">
           <div class="q-meta-bar">
             <div class="q-meta-text">
-              ${
-                session.mode === "exam"
-                  ? `<span>Question ${session.index + 1} of ${total}</span>`
-                  : `<span>Set ${escapeHtml(q.setId)} #${escapeHtml(q.number)} · Ch ${q.chapter} · ${escapeHtml(q.lo)} · ${escapeHtml(q.kLevel)}</span>`
-              }
+              <span>Question ${session.index + 1}</span>
               ${selectCount > 1 ? `<span class="badge-accent">Select ${selectCount}</span>` : ""}
             </div>
             <div class="q-meta-actions">
@@ -1511,9 +1594,10 @@
                     .map(({ it, idx }) => {
                       const need = it.q.selectCount || 1;
                       let cls = "nav-cell";
-                      if (idx === session.index) cls += " current";
                       if (it.flagged) cls += " flagged";
-                      if (session.mode === "study" && it.checked) {
+                      if (idx === session.index) {
+                        cls += " current";
+                      } else if (session.mode === "study" && it.checked) {
                         cls += isCorrectSelection(it.selected, it.q.correctAnswers) ? " correct" : " wrong";
                       } else if (it.selected.length === need) {
                         cls += " answered";
@@ -1541,6 +1625,7 @@
     if (newNavGrid) newNavGrid.scrollTop = savedNavScroll;
 
     applyTheme();
+    applySoundUI();
     updateTimerDom();
 
     // Wire quiz events
@@ -1549,6 +1634,7 @@
       persistActiveSession();
       updateTimerDom();
     };
+    document.getElementById("btn-quiz-sound").onclick = toggleSound;
     document.getElementById("btn-quiz-shortcuts").onclick = () => {
       document.getElementById("shortcuts-modal").hidden = false;
     };
@@ -1995,10 +2081,20 @@
     };
   });
 
+  document.getElementById("btn-sound").onclick = toggleSound;
   document.getElementById("btn-theme").onclick = toggleTheme;
   document.getElementById("btn-shortcuts").onclick = () => {
     document.getElementById("shortcuts-modal").hidden = false;
   };
+
+  // Subtle click sound for UI buttons (options & sound toggle play their own sounds)
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest("button");
+    if (!btn || btn.disabled) return;
+    if (btn.classList.contains("option-main")) return;
+    if (btn.id === "btn-sound" || btn.id === "btn-quiz-sound") return;
+    playClick();
+  });
 
   document.getElementById("lightbox-close").onclick = closeModals;
   document.getElementById("shortcuts-close").onclick = closeModals;
@@ -2012,6 +2108,7 @@
   });
 
   document.addEventListener("keydown", (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === "Escape") {
       closeModals();
       return;
@@ -2070,8 +2167,8 @@
     }
 
     let optIdx = -1;
-    if (keyLower >= "a" && keyLower <= "e") optIdx = keyLower.charCodeAt(0) - 97;
-    else if (e.key >= "1" && e.key <= "5") optIdx = Number(e.key) - 1;
+    if (keyLower.length === 1 && keyLower >= "a" && keyLower <= "e") optIdx = keyLower.charCodeAt(0) - 97;
+    else if (e.key.length === 1 && e.key >= "1" && e.key <= "5") optIdx = Number(e.key) - 1;
     if (optIdx >= 0 && optIdx < item.displayOptions.length) {
       e.preventDefault();
       toggleOption(item.displayOptions[optIdx].key);
@@ -2080,5 +2177,6 @@
 
   // Boot
   applyTheme();
+  applySoundUI();
   render();
 })();
