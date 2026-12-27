@@ -279,13 +279,6 @@
     return "fail";
   }
 
-  function displayLettersForKeys(origKeys, displayOptions) {
-    return origKeys.map((k) => {
-      const idx = displayOptions.findIndex((o) => o.key === k);
-      return (idx >= 0 ? LETTERS[idx] : k).toUpperCase();
-    });
-  }
-
   function remapInlineOptionRefs(text, displayOptions) {
     if (!text) return "";
     const keyToDisp = new Map();
@@ -927,7 +920,7 @@
         startSession({
           title: found.title,
           mode,
-          questions: found.questions,
+          questions: shuffle(found.questions),
           timeLimitSec: mode === "exam" ? mins * 60 : 0,
           setKey: key,
         });
@@ -1339,8 +1332,6 @@
         return true;
       });
 
-    const displayedOfficial = displayLettersForKeys(q.correctAnswers, item.displayOptions);
-    const officialLabel = displayedOfficial.join(", ");
     const parsedRationale = showFeedback ? splitRationale(q.rationale, item.displayOptions) : null;
     const hasSharedRationale = !!(parsedRationale && (parsedRationale.preamble || q.rationaleImage));
 
@@ -1427,13 +1418,13 @@
                   cls += " locked";
                   if (isSelected && isRightOpt) {
                     cls += " correct";
-                    tagHtml = `<span class="option-tag is-correct">✓ Correct</span>`;
+                    tagHtml = ` <span class="option-tag is-correct">✓ Correct</span>`;
                   } else if (isSelected && !isRightOpt) {
                     cls += " wrong";
-                    tagHtml = `<span class="option-tag is-wrong">✕ Your pick</span>`;
+                    tagHtml = ` <span class="option-tag is-wrong">✕ Your pick</span>`;
                   } else if (!isSelected && isRightOpt) {
                     cls += " missed-correct";
-                    tagHtml = `<span class="option-tag is-correct">Correct</span>`;
+                    tagHtml = ` <span class="option-tag is-correct">Correct</span>`;
                   }
                 } else {
                   if (isSelected) cls += " selected";
@@ -1460,25 +1451,19 @@
           </div>
 
           ${
-            showFeedback
-              ? `<div class="rationale-box ${isCorrect ? "is-correct" : "is-wrong"} ${hasSharedRationale ? "" : "compact"}">
-                  <div class="rationale-head">
-                    ${isCorrect ? "✓ Correct" : `✕ Incorrect — Official: ${officialLabel}`}
+            showFeedback && hasSharedRationale
+              ? `<div class="rationale-box ${isCorrect ? "is-correct" : "is-wrong"}">
+                  <div class="rationale-head">Explanation</div>
+                  <div class="rationale-body md-content">
+                    ${parsedRationale.preamble ? renderMarkdown(parsedRationale.preamble) : ""}
+                    ${
+                      q.rationaleImage
+                        ? `<div class="diagram-box" style="margin-top:12px;">
+                            <img src="${escapeHtml(q.rationaleImage)}" alt="Rationale diagram" data-zoom-img="${escapeHtml(q.rationaleImage)}" data-zoom-title="Annotated Rationale Diagram" />
+                          </div>`
+                        : ""
+                    }
                   </div>
-                  ${
-                    hasSharedRationale
-                      ? `<div class="rationale-body md-content">
-                          ${parsedRationale.preamble ? renderMarkdown(parsedRationale.preamble) : ""}
-                          ${
-                            q.rationaleImage
-                              ? `<div class="diagram-box" style="margin-top:12px;">
-                                  <img src="${escapeHtml(q.rationaleImage)}" alt="Rationale diagram" data-zoom-img="${escapeHtml(q.rationaleImage)}" data-zoom-title="Annotated Rationale Diagram" />
-                                </div>`
-                              : ""
-                          }
-                        </div>`
-                      : ""
-                  }
                 </div>`
               : ""
           }
@@ -1774,8 +1759,6 @@
                     ? it.displayOptionKeys.map((k) => optMap.get(k)).filter(Boolean)
                     : q.options;
 
-                const displayedOfficial = displayLettersForKeys(q.correctAnswers, displayOpts);
-                const officialText = displayedOfficial.join(", ");
                 const revRationale = isOpen ? splitRationale(q.rationale, displayOpts) : null;
                 const hasRevShared = !!(revRationale && (revRationale.preamble || q.rationaleImage));
 
@@ -1822,13 +1805,13 @@
                                 let tag = "";
                                 if (sel && right) {
                                   cls += " correct";
-                                  tag = `<span class="option-tag is-correct">✓ Correct</span>`;
+                                  tag = ` <span class="option-tag is-correct">✓ Correct</span>`;
                                 } else if (sel && !right) {
                                   cls += " wrong";
-                                  tag = `<span class="option-tag is-wrong">✕ Your pick</span>`;
+                                  tag = ` <span class="option-tag is-wrong">✕ Your pick</span>`;
                                 } else if (!sel && right) {
                                   cls += " missed-correct";
-                                  tag = `<span class="option-tag is-correct">Correct</span>`;
+                                  tag = ` <span class="option-tag is-correct">Correct</span>`;
                                 }
                                 const revExplain = revRationale.perOption[opt.key] || "";
                                 return `
@@ -1845,13 +1828,11 @@
                               .join("")}
                           </div>
 
-                          <div class="rationale-box ${it.correct ? "is-correct" : "is-wrong"} ${hasRevShared ? "" : "compact"}">
-                            <div class="rationale-head">
-                              ${(!it.selected || !it.selected.length) ? `Unanswered · Official: ${officialText}` : it.correct ? `✓ Correct (${officialText})` : `✕ Official: ${officialText}`}
-                            </div>
-                            ${
-                              hasRevShared
-                                ? `<div class="rationale-body md-content">
+                          ${
+                            hasRevShared
+                              ? `<div class="rationale-box ${it.correct ? "is-correct" : "is-wrong"}">
+                                  <div class="rationale-head">Explanation</div>
+                                  <div class="rationale-body md-content">
                                     ${revRationale.preamble ? renderMarkdown(revRationale.preamble) : ""}
                                     ${
                                       q.rationaleImage
@@ -1860,10 +1841,10 @@
                                           </div>`
                                         : ""
                                     }
-                                  </div>`
-                                : ""
-                            }
-                          </div>
+                                  </div>
+                                </div>`
+                              : ""
+                          }
                         </div>`
                       : ""
                   }

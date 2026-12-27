@@ -1145,10 +1145,10 @@ html, body {
 
 .option-tag {
   display: inline-block;
-  margin-left: 8px;
   font-size: 11.5px;
   font-weight: 700;
   vertical-align: middle;
+  white-space: nowrap;
 }
 
 .option-tag.is-correct { color: var(--success); }
@@ -1209,14 +1209,6 @@ html, body {
 .rationale-box.is-wrong {
   border-left-color: var(--danger);
   background: var(--danger-bg);
-}
-
-.rationale-box.compact {
-  padding: 11px 16px;
-}
-
-.rationale-box.compact .rationale-head {
-  margin-bottom: 0;
 }
 
 .rationale-head {
