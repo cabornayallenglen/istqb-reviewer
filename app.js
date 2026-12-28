@@ -1468,7 +1468,6 @@
     const flaggedCount = session.items.filter((it) => it.flagged).length;
     const isBookmarked = progress.bookmarks.includes(q.id);
     const showFeedback = session.mode === "study" && item.checked;
-    const isCorrect = showFeedback ? isCorrectSelection(item.selected, q.correctAnswers) : false;
     const submitLabel = session.mode === "exam" ? "Submit" : "Finish";
 
     const navIndices = session.items
@@ -1629,7 +1628,7 @@
 
           ${
             showFeedback && hasSharedRationale
-              ? `<div class="rationale-box ${isCorrect ? "is-correct" : "is-wrong"}">
+              ? `<div class="rationale-box">
                   <div class="rationale-head">Explanation</div>
                   <div class="rationale-body md-content">
                     ${parsedRationale.preamble ? renderMarkdown(parsedRationale.preamble) : ""}
@@ -2105,7 +2104,7 @@
 
                         ${
                           hasRevShared
-                            ? `<div class="rationale-box ${it.correct ? "is-correct" : "is-wrong"}">
+                            ? `<div class="rationale-box">
                                 <div class="rationale-head">Explanation</div>
                                 <div class="rationale-body md-content">
                                   ${revRationale.preamble ? renderMarkdown(revRationale.preamble) : ""}
