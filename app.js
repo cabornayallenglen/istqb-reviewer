@@ -946,10 +946,10 @@
                     <div class="filter-group">
                       <div class="filter-label-row">
                         <span class="filter-label">Chapters</span>
-                        <span>
-                          <button class="link-btn" id="btn-ch-all" type="button">All</button> ·
-                          <button class="link-btn" id="btn-ch-none" type="button">None</button>
-                        </span>
+                        <label class="select-all-toggle">
+                          <span>Select All</span>
+                          <input type="checkbox" id="chk-ch-all" ${builder.chapters.size === 6 ? "checked" : ""} />
+                        </label>
                       </div>
                       <div class="pill-row">
                         ${Object.entries(CHAPTERS)
@@ -1106,14 +1106,14 @@
     });
 
     if (customDrawerOpen) {
-      document.getElementById("btn-ch-all").onclick = () => {
-        builder.chapters = new Set([1, 2, 3, 4, 5, 6]);
-        renderPracticeTab();
-      };
-      document.getElementById("btn-ch-none").onclick = () => {
-        builder.chapters = new Set();
-        renderPracticeTab();
-      };
+      const chkAll = document.getElementById("chk-ch-all");
+      if (chkAll) {
+        chkAll.indeterminate = builder.chapters.size > 0 && builder.chapters.size < 6;
+        chkAll.onchange = () => {
+          builder.chapters = chkAll.checked ? new Set([1, 2, 3, 4, 5, 6]) : new Set();
+          renderPracticeTab();
+        };
+      }
       main.querySelectorAll("[data-filter-chapter]").forEach((b) => {
         b.onclick = () => {
           const ch = Number(b.getAttribute("data-filter-chapter"));

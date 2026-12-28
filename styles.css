@@ -471,6 +471,10 @@ button, a, select, [role="button"] {
   flex-shrink: 0;
 }
 
+#select-limit {
+  width: 100px;
+}
+
 .custom-drawer-body {
   padding-top: 14px;
   border-top: 1px solid var(--border);
@@ -500,18 +504,28 @@ button, a, select, [role="button"] {
   color: var(--text-muted);
 }
 
-.link-btn {
-  background: none;
-  border: none;
-  color: var(--primary);
-  font-family: inherit;
+.select-all-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 12px;
   font-weight: 600;
+  color: var(--text-muted);
   cursor: pointer;
-  padding: 0 2px;
+  user-select: none;
 }
 
-.link-btn:hover { text-decoration: underline; }
+.select-all-toggle:hover {
+  color: var(--text);
+}
+
+.select-all-toggle input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
 
 .pill-row {
   display: flex;
@@ -2069,9 +2083,9 @@ kbd {
     padding: 0 8px;
     font-size: 13px;
   }
-  .link-btn {
-    padding: 6px 4px;
-    font-size: 13px;
+  .select-all-toggle {
+    font-size: 12.5px;
+    padding: 4px 0;
   }
   .badge-warn,
   .badge-pass,
@@ -2171,6 +2185,9 @@ kbd {
     min-height: 0;
     font-size: 12.5px;
     padding: 0 28px 0 10px;
+  }
+  #select-limit {
+    width: 94px;
   }
   .custom-card-controls .select-chevron {
     right: 9px;
