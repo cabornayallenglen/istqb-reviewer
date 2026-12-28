@@ -22,6 +22,7 @@
     K3: "Apply",
   };
   const K_LEVELS = ["K1", "K2", "K3"];
+  const CHEVRON_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>`;
 
   // ==================== DATA LOADING ====================
   const EXAMS = Array.isArray(window.ISTQB_EXAMS) ? window.ISTQB_EXAMS : [];
@@ -135,11 +136,8 @@
 
   const builder = {
     chapters: new Set([1, 2, 3, 4, 5, 6]),
-    kLevels: new Set(["K1", "K2", "K3"]),
     sets: new Set(["A", "A-APP", "B", "C", "D"]),
     status: "all",
-    shuffleQuestions: true,
-    shuffleOptions: true,
     limit: 40,
   };
 
@@ -352,7 +350,6 @@
 
   function questionMatchesBuilder(q) {
     if (!builder.chapters.has(q.chapter)) return false;
-    if (!builder.kLevels.has(q.kLevel)) return false;
     const setKey = q.setId === "A" && q.isAppendix ? "A-APP" : q.setId;
     if (!builder.sets.has(setKey)) return false;
     const st = progress.stats[q.id];
@@ -751,22 +748,46 @@
     openResultsView(attempt);
   }
 
-  function startOfficialWeightedMock() {
-    const chosen = [];
-    for (const [chStr, ch] of Object.entries(CHAPTERS)) {
-      const pool = shuffle(ALL_QUESTIONS.filter((q) => q.chapter === Number(chStr)));
-      chosen.push(...pool.slice(0, ch.examCount));
+  function activePracticeMode() {
+    return progress.practiceMode === "exam" ? "exam" : "study";
+  }
+
+  function examTimeSecForCount(count) {
+    if (progress.examMinutes <= 0) return 0;
+    return Math.max(1, Math.round((count / 40) * progress.examMinutes)) * 60;
+  }
+
+  function startCustomOrWeightedExam() {
+    const mode = activePracticeMode();
+    const isDefaultAll =
+      builder.chapters.size === 6 &&
+      builder.sets.size === 5 &&
+      builder.status === "all" &&
+      builder.limit === 40;
+
+    let qs;
+    if (isDefaultAll) {
+      const chosen = [];
+      for (const [chStr, ch] of Object.entries(CHAPTERS)) {
+        const pool = shuffle(ALL_QUESTIONS.filter((q) => q.chapter === Number(chStr)));
+        chosen.push(...pool.slice(0, ch.examCount));
+      }
+      qs = shuffle(chosen);
+    } else {
+      qs = shuffle(ALL_QUESTIONS.filter(questionMatchesBuilder)).slice(0, builder.limit);
     }
+
     startSession({
-      title: "Weighted Mock (40 Qs)",
-      mode: "exam",
-      questions: shuffle(chosen),
-      timeLimitSec: progress.examMinutes * 60,
-      setKey: "MOCK",
+      title: `Custom Exam (${qs.length})`,
+      mode,
+      questions: qs,
+      timeLimitSec: mode === "exam" ? examTimeSecForCount(qs.length) : 0,
+      setKey: isDefaultAll ? "MOCK" : null,
     });
   }
 
   function startWeakAreasDrill() {
+    const mode = activePracticeMode();
     const missed = ALL_QUESTIONS.filter((q) => {
       const st = progress.stats[q.id];
       return st && st.attempts > 0 && !st.lastCorrect;
@@ -776,16 +797,13 @@
     for (const q of [...missed, ...bookmarked]) map.set(q.id, q);
     const list = Array.from(map.values());
 
-    if (!list.length) {
-      const k3 = shuffle(ALL_QUESTIONS.filter((q) => q.kLevel === "K3")).slice(0, 20);
-      startSession({ title: "K3 Drill (20 Qs)", mode: "study", questions: k3 });
-      return;
-    }
+    if (!list.length) return;
     const capped = shuffle(list).slice(0, 30);
     startSession({
       title: `Weak Areas (${capped.length}${list.length > 30 ? " of " + list.length : ""})`,
-      mode: "study",
+      mode,
       questions: capped,
+      timeLimitSec: mode === "exam" ? examTimeSecForCount(capped.length) : 0,
     });
   }
 
@@ -851,171 +869,176 @@
 
     const totalPool = ALL_QUESTIONS.length;
     const limitChoices = [10, 20, 40, 60, totalPool];
+    const mode = activePracticeMode();
+    const isExam = mode === "exam";
+    const weakMeta = [
+      stats.missed > 0 ? `${stats.missed} missed` : "",
+      progress.bookmarks.length > 0 ? `${progress.bookmarks.length} saved` : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
 
     const html = `
-      ${
-        savedSnap
-          ? `<div class="resume-bar">
-              <div class="resume-bar-text">
-                <strong>In progress:</strong> ${escapeHtml(savedSnap.title)} · Q ${Math.min((savedSnap.index || 0) + 1, savedSnap.items.length)}/${savedSnap.items.length}
-                ${savedSnap.mode === "exam" && savedSnap.timeLimitSec > 0 ? ` · ${formatTime(Math.max(0, savedSnap.timeLimitSec - (savedSnap.elapsedSec || 0)))} left` : ""}
-              </div>
-              <div class="resume-bar-actions" style="display:flex;gap:8px;">
-                <button class="btn btn-primary btn-sm" id="btn-resume-session" type="button">Resume</button>
-                <button class="btn btn-secondary btn-sm" id="btn-discard-session" type="button">Discard</button>
-              </div>
-            </div>`
-          : ""
-      }
+      <div class="practice-wrap">
+        ${
+          savedSnap
+            ? `<div class="resume-bar">
+                <div class="resume-bar-text">
+                  <strong>In progress:</strong> ${escapeHtml(savedSnap.title)} · Q ${Math.min((savedSnap.index || 0) + 1, savedSnap.items.length)}/${savedSnap.items.length}
+                  ${savedSnap.mode === "exam" && savedSnap.timeLimitSec > 0 ? ` · ${formatTime(Math.max(0, savedSnap.timeLimitSec - (savedSnap.elapsedSec || 0)))} left` : ""}
+                </div>
+                <div class="resume-bar-actions" style="display:flex;gap:8px;">
+                  <button class="btn btn-primary btn-sm" id="btn-resume-session" type="button">Resume</button>
+                  <button class="btn btn-secondary btn-sm" id="btn-discard-session" type="button">Discard</button>
+                </div>
+              </div>`
+            : ""
+        }
 
-      <section class="card launch-bar">
-        <div class="launch-bar-actions">
-          <button class="btn btn-primary" id="btn-start-mock" type="button">Start 40-Q Mock</button>
-          <button class="btn btn-secondary" id="btn-start-weak" type="button">
-            ${weakCount > 0 ? `Drill Weak (${weakCount})` : "K3 Drill (20)"}
-          </button>
-          <button class="btn btn-ghost" id="btn-toggle-drawer" type="button" aria-expanded="${customDrawerOpen}">
-            ${customDrawerOpen ? "− Custom Drill" : "+ Custom Drill"}
-          </button>
+        <div class="mode-bar">
+          <div class="main-nav" role="group" aria-label="Practice mode">
+            <button class="nav-tab ${!isExam ? "active" : ""}" data-set-mode="study" type="button">Study</button>
+            <button class="nav-tab ${isExam ? "active" : ""}" data-set-mode="exam" type="button">Exam</button>
+          </div>
+          ${
+            isExam
+              ? `<label class="mode-timer" title="Timer duration for Exam Mode">
+                  <span>Timer</span>
+                  <span class="select-wrap">
+                    <select class="select-control sm" id="select-timer">
+                      <option value="60" ${progress.examMinutes === 60 ? "selected" : ""}>60 min</option>
+                      <option value="75" ${progress.examMinutes === 75 ? "selected" : ""}>75 min</option>
+                      <option value="0" ${progress.examMinutes === 0 ? "selected" : ""}>Untimed</option>
+                    </select>
+                    <span class="select-chevron" aria-hidden="true">${CHEVRON_SVG}</span>
+                  </span>
+                </label>`
+              : ""
+          }
         </div>
-        <label class="launch-bar-right" title="Timer duration for Exam Mode">
-          <span>Exam timer</span>
-          <select class="select-control sm" id="select-timer">
-            <option value="60" ${progress.examMinutes === 60 ? "selected" : ""}>60 min</option>
-            <option value="75" ${progress.examMinutes === 75 ? "selected" : ""}>75 min</option>
-            <option value="0" ${progress.examMinutes === 0 ? "selected" : ""}>Untimed</option>
-          </select>
-        </label>
-      </section>
 
-      ${
-        customDrawerOpen
-          ? `<section class="card custom-drawer" style="margin-bottom:16px;">
-              <div class="filter-grid">
-                <div>
-                  <div class="filter-group">
-                    <div class="filter-label-row">
-                      <span class="filter-label">Chapters</span>
-                      <span>
-                        <button class="link-btn" id="btn-ch-all" type="button">All</button> ·
-                        <button class="link-btn" id="btn-ch-none" type="button">None</button>
-                      </span>
-                    </div>
-                    <div class="pill-row">
-                      ${Object.entries(CHAPTERS)
-                        .map(
-                          ([num, ch]) => `
-                        <button type="button" class="pill ${builder.chapters.has(Number(num)) ? "active" : ""}" data-filter-chapter="${num}">
-                          Ch ${num}: ${escapeHtml(ch.short)}
-                        </button>`
-                        )
-                        .join("")}
-                    </div>
-                  </div>
-
-                  <div class="filter-group" style="margin-bottom:0;">
-                    <div class="filter-label-row"><span class="filter-label">K-Level</span></div>
-                    <div class="pill-row">
-                      ${K_LEVELS.map(
-                        (k) => `
-                        <button type="button" class="pill ${builder.kLevels.has(k) ? "active" : ""}" data-filter-k="${k}" title="${k} — ${K_META[k]}">
-                          ${k}
-                        </button>`
-                      ).join("")}
-                    </div>
-                  </div>
-                </div>
-
-                <div>
-                  <div class="filter-group">
-                    <div class="filter-label-row"><span class="filter-label">Sets</span></div>
-                    <div class="pill-row">
-                      ${["A", "A-APP", "B", "C", "D"]
-                        .map(
-                          (s) => `
-                        <button type="button" class="pill ${builder.sets.has(s) ? "active" : ""}" data-filter-set="${s}">
-                          ${s === "A-APP" ? "Appendix" : "Set " + s}
-                        </button>`
-                        )
-                        .join("")}
-                    </div>
-                  </div>
-
-                  <div class="filter-group" style="margin-bottom:0;">
-                    <div class="filter-label-row"><span class="filter-label">Status</span></div>
-                    <div class="pill-row">
-                      ${[
-                        ["all", "All"],
-                        ["unseen", "Unseen"],
-                        ["missed", "Missed"],
-                        ["bookmarked", "Bookmarked"],
-                      ]
-                        .map(
-                          ([val, label]) => `
-                        <button type="button" class="pill ${builder.status === val ? "active" : ""}" data-filter-status="${val}">
-                          ${label}
-                        </button>`
-                        )
-                        .join("")}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div class="drawer-footer">
-                <div class="drawer-options">
-                  <label><input type="checkbox" id="chk-shuffle-q" ${builder.shuffleQuestions ? "checked" : ""}/> Shuffle questions</label>
-                  <label><input type="checkbox" id="chk-shuffle-o" ${builder.shuffleOptions ? "checked" : ""}/> Shuffle options</label>
-                  <label>
-                    Limit
-                    <select class="select-control sm" id="select-limit">
+        <section class="sets-grid">
+          <div class="card set-card custom-card">
+            <div>
+              <div class="custom-card-top">
+                <h2 class="set-card-title">Custom Exam</h2>
+                <div class="custom-card-controls">
+                  <span class="select-wrap">
+                    <select class="select-control sm" id="select-limit" aria-label="Question limit" title="Question limit">
                       ${limitChoices
-                        .map((n) => `<option value="${n}" ${builder.limit === n ? "selected" : ""}>${n === totalPool ? "All (" + filteredQs.length + ")" : n}</option>`)
+                        .map((n) => `<option value="${n}" ${builder.limit === n ? "selected" : ""}>${n === totalPool ? "All (" + filteredQs.length + ")" : n + " Qs"}</option>`)
                         .join("")}
                     </select>
-                  </label>
-                </div>
-                <div class="drawer-footer-actions" style="display:flex;gap:8px;">
-                  <button class="btn btn-primary btn-sm" id="btn-custom-study" type="button" ${filteredQs.length === 0 ? "disabled" : ""}>
-                    Study (${Math.min(builder.limit, filteredQs.length)})
-                  </button>
-                  <button class="btn btn-secondary btn-sm" id="btn-custom-exam" type="button" ${filteredQs.length === 0 ? "disabled" : ""}>
-                    Exam (${Math.min(builder.limit, filteredQs.length)})
+                    <span class="select-chevron" aria-hidden="true">${CHEVRON_SVG}</span>
+                  </span>
+                  <button class="btn btn-secondary btn-sm" id="btn-toggle-drawer" type="button" aria-expanded="${customDrawerOpen}">
+                    <span>Edit</span>
+                    <span class="review-chevron ${customDrawerOpen ? "is-open" : ""}" aria-hidden="true">${CHEVRON_SVG}</span>
                   </button>
                 </div>
               </div>
-            </section>`
-          : ""
-      }
+              <div class="set-card-meta">Customize the questions</div>
+            </div>
 
-      <div class="sets-toolbar">
-        <div class="main-nav" role="group" aria-label="Sample exam mode">
-          <button class="nav-tab ${progress.practiceMode !== "exam" ? "active" : ""}" data-set-mode="study" type="button">Study</button>
-          <button class="nav-tab ${progress.practiceMode === "exam" ? "active" : ""}" data-set-mode="exam" type="button">Exam</button>
-        </div>
+            ${
+              customDrawerOpen
+                ? `<div class="custom-drawer-body">
+                    <div class="filter-group">
+                      <div class="filter-label-row">
+                        <span class="filter-label">Chapters</span>
+                        <span>
+                          <button class="link-btn" id="btn-ch-all" type="button">All</button> ·
+                          <button class="link-btn" id="btn-ch-none" type="button">None</button>
+                        </span>
+                      </div>
+                      <div class="pill-row">
+                        ${Object.entries(CHAPTERS)
+                          .map(
+                            ([num, ch]) => `
+                          <button type="button" class="pill ${builder.chapters.has(Number(num)) ? "active" : ""}" data-filter-chapter="${num}">
+                            Ch ${num}: ${escapeHtml(ch.short)}
+                          </button>`
+                          )
+                          .join("")}
+                      </div>
+                    </div>
+
+                    <div class="filter-group">
+                      <div class="filter-label-row"><span class="filter-label">Sets</span></div>
+                      <div class="pill-row">
+                        ${["A", "A-APP", "B", "C", "D"]
+                          .map(
+                            (s) => `
+                          <button type="button" class="pill ${builder.sets.has(s) ? "active" : ""}" data-filter-set="${s}">
+                            ${s === "A-APP" ? "Appendix" : "Set " + s}
+                          </button>`
+                          )
+                          .join("")}
+                      </div>
+                    </div>
+
+                    <div class="filter-group" style="margin-bottom:0;">
+                      <div class="filter-label-row"><span class="filter-label">Status</span></div>
+                      <div class="pill-row">
+                        ${[
+                          ["all", "All"],
+                          ["unseen", "Unseen"],
+                          ["missed", "Missed"],
+                          ["bookmarked", "Bookmarked"],
+                        ]
+                          .map(
+                            ([val, label]) => `
+                          <button type="button" class="pill ${builder.status === val ? "active" : ""}" data-filter-status="${val}">
+                            ${label}
+                          </button>`
+                          )
+                          .join("")}
+                      </div>
+                    </div>
+                  </div>`
+                : ""
+            }
+
+            <div class="set-card-actions">
+              <button class="btn btn-primary btn-sm" id="btn-custom-start" type="button" ${filteredQs.length === 0 ? "disabled" : ""}>Start</button>
+            </div>
+          </div>
+
+          ${
+            weakCount > 0
+              ? `<div class="card set-card">
+                  <div>
+                    <h2 class="set-card-title">Drill Weak</h2>
+                    <div class="set-card-meta">${weakMeta}</div>
+                  </div>
+                  <div class="set-card-actions">
+                    <button class="btn btn-primary btn-sm" id="btn-start-weak" type="button">Start</button>
+                  </div>
+                </div>`
+              : ""
+          }
+
+          ${sets
+            .map((s) => {
+              const best = bestAttemptForSet(s.key);
+              const seenCount = s.questions.filter((q) => progress.stats[q.id]?.attempts > 0).length;
+              const bestStr = best
+                ? `<span class="${best.passed ? "text-pass" : "text-fail"}">Best ${best.pct}%</span>`
+                : `Best —`;
+              return `
+              <div class="card set-card">
+                <div>
+                  <h2 class="set-card-title">${escapeHtml(s.title)}</h2>
+                  <div class="set-card-meta">${s.questions.length} Qs · ${seenCount} seen · ${bestStr}</div>
+                </div>
+                <div class="set-card-actions">
+                  <button class="btn btn-primary btn-sm" data-launch-set="${s.key}" type="button">Start</button>
+                </div>
+              </div>`;
+            })
+            .join("")}
+        </section>
       </div>
-
-      <section class="sets-grid">
-        ${sets
-          .map((s) => {
-            const best = bestAttemptForSet(s.key);
-            const seenCount = s.questions.filter((q) => progress.stats[q.id]?.attempts > 0).length;
-            const bestStr = best
-              ? `<span class="${best.passed ? "text-pass" : "text-fail"}">Best ${best.pct}%</span>`
-              : `Best —`;
-            return `
-            <div class="card set-card">
-              <div>
-                <h2 class="set-card-title">${escapeHtml(s.title)}</h2>
-                <div class="set-card-meta">${s.questions.length} Qs · ${seenCount} seen · ${bestStr}</div>
-              </div>
-              <div class="set-card-actions">
-                <button class="btn btn-primary btn-sm" data-launch-set="${s.key}" type="button">Start</button>
-              </div>
-            </div>`;
-          })
-          .join("")}
-      </section>
     `;
 
     const main = document.getElementById("main-view");
@@ -1039,16 +1062,24 @@
       };
     }
 
-    document.getElementById("btn-start-mock").onclick = startOfficialWeightedMock;
-    document.getElementById("btn-start-weak").onclick = startWeakAreasDrill;
+    const weakBtn = document.getElementById("btn-start-weak");
+    if (weakBtn) weakBtn.onclick = startWeakAreasDrill;
+    document.getElementById("btn-custom-start").onclick = startCustomOrWeightedExam;
     document.getElementById("btn-toggle-drawer").onclick = () => {
       customDrawerOpen = !customDrawerOpen;
       renderPracticeTab();
     };
-    document.getElementById("select-timer").onchange = (e) => {
-      progress.examMinutes = Number(e.target.value);
-      saveProgress();
+    document.getElementById("select-limit").onchange = (e) => {
+      builder.limit = Number(e.target.value);
+      renderPracticeTab();
     };
+    const timerSelect = document.getElementById("select-timer");
+    if (timerSelect) {
+      timerSelect.onchange = (e) => {
+        progress.examMinutes = Number(e.target.value);
+        saveProgress();
+      };
+    }
 
     main.querySelectorAll("[data-set-mode]").forEach((btn) => {
       btn.onclick = () => {
@@ -1061,17 +1092,14 @@
     main.querySelectorAll("[data-launch-set]").forEach((btn) => {
       btn.onclick = () => {
         const key = btn.getAttribute("data-launch-set");
-        const mode = progress.practiceMode === "exam" ? "exam" : "study";
+        const mode = activePracticeMode();
         const found = sets.find((s) => s.key === key);
         if (!found) return;
-        const mins = key === "A-APP" && progress.examMinutes > 0
-          ? Math.round((found.questions.length / 40) * progress.examMinutes)
-          : progress.examMinutes;
         startSession({
           title: found.title,
           mode,
           questions: shuffle(found.questions),
-          timeLimitSec: mode === "exam" ? mins * 60 : 0,
+          timeLimitSec: mode === "exam" ? examTimeSecForCount(found.questions.length) : 0,
           setKey: key,
         });
       };
@@ -1093,13 +1121,6 @@
           renderPracticeTab();
         };
       });
-      main.querySelectorAll("[data-filter-k]").forEach((b) => {
-        b.onclick = () => {
-          const k = b.getAttribute("data-filter-k");
-          builder.kLevels.has(k) ? builder.kLevels.delete(k) : builder.kLevels.add(k);
-          renderPracticeTab();
-        };
-      });
       main.querySelectorAll("[data-filter-set]").forEach((b) => {
         b.onclick = () => {
           const s = b.getAttribute("data-filter-set");
@@ -1113,32 +1134,6 @@
           renderPracticeTab();
         };
       });
-      document.getElementById("chk-shuffle-q").onchange = (e) => {
-        builder.shuffleQuestions = e.target.checked;
-      };
-      document.getElementById("chk-shuffle-o").onchange = (e) => {
-        builder.shuffleOptions = e.target.checked;
-      };
-      document.getElementById("select-limit").onchange = (e) => {
-        builder.limit = Number(e.target.value);
-        renderPracticeTab();
-      };
-
-      const launchCustom = (mode) => {
-        let qs = ALL_QUESTIONS.filter(questionMatchesBuilder);
-        if (builder.shuffleQuestions) qs = shuffle(qs);
-        qs = qs.slice(0, builder.limit);
-        const mins = progress.examMinutes > 0 ? Math.max(1, Math.round((qs.length / 40) * progress.examMinutes)) : 0;
-        startSession({
-          title: `Custom ${mode === "exam" ? "Exam" : "Study"} (${qs.length})`,
-          mode,
-          questions: qs,
-          timeLimitSec: mode === "exam" ? mins * 60 : 0,
-          shuffleOptions: builder.shuffleOptions,
-        });
-      };
-      document.getElementById("btn-custom-study").onclick = () => launchCustom("study");
-      document.getElementById("btn-custom-exam").onclick = () => launchCustom("exam");
     }
   }
 
@@ -1606,7 +1601,7 @@
                     <button class="option-main ${showChev ? "expandable" : ""}" type="button" ${showFeedback ? (inlineExplain ? `data-toggle-explain="${escapeHtml(opt.key)}" aria-expanded="${isOptOpen}"` : "") : `data-opt-key="${escapeHtml(opt.key)}"`}>
                       <span class="option-key ${selectCount > 1 ? "multi" : ""}">${displayLetter}</span>
                       <span class="option-text">${formatInlineMd(opt.text)}</span>
-                      ${reserveChev ? `<span class="option-chevron ${showChev ? "" : "is-hidden"}" aria-hidden="true">${isOptOpen ? "▴" : "▾"}</span>` : ""}
+                      ${reserveChev ? `<span class="option-chevron ${showChev ? "" : "is-hidden"} ${isOptOpen ? "is-open" : ""}" aria-hidden="true">${CHEVRON_SVG}</span>` : ""}
                     </button>
                   </div>
                   ${inlineExplain ? `<div class="option-explain md-content" ${isOptOpen ? "" : "hidden"}>${renderMarkdown(inlineExplain)}</div>` : ""}
@@ -1798,7 +1793,7 @@
         const chev = btn.querySelector(".option-chevron");
         const nowOpen = box ? box.hidden : false;
         if (box) box.hidden = !nowOpen;
-        if (chev) chev.textContent = nowOpen ? "▴" : "▾";
+        if (chev) chev.classList.toggle("is-open", nowOpen);
         btn.setAttribute("aria-expanded", String(nowOpen));
         const pos = item.expandedOpts.indexOf(key);
         if (nowOpen && pos < 0) item.expandedOpts.push(key);
@@ -1814,7 +1809,7 @@
         if (!box) return;
         const nowOpen = box.hidden;
         box.hidden = !nowOpen;
-        if (chev) chev.textContent = nowOpen ? "▴" : "▾";
+        if (chev) chev.classList.toggle("is-open", nowOpen);
         btn.setAttribute("aria-expanded", String(nowOpen));
       };
     });
@@ -1997,10 +1992,13 @@
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
           ${
             presentChapters.length > 1
-              ? `<select class="select-control sm" id="select-rev-chapter">
-                  <option value="all" ${chapterFilter === "all" ? "selected" : ""}>All chapters</option>
-                  ${presentChapters.map((c) => `<option value="${c}" ${String(chapterFilter) === String(c) ? "selected" : ""}>Ch ${c}: ${escapeHtml(CHAPTERS[c].short)}</option>`).join("")}
-                </select>`
+              ? `<span class="select-wrap">
+                  <select class="select-control sm" id="select-rev-chapter">
+                    <option value="all" ${chapterFilter === "all" ? "selected" : ""}>All chapters</option>
+                    ${presentChapters.map((c) => `<option value="${c}" ${String(chapterFilter) === String(c) ? "selected" : ""}>Ch ${c}: ${escapeHtml(CHAPTERS[c].short)}</option>`).join("")}
+                  </select>
+                  <span class="select-chevron" aria-hidden="true">${CHEVRON_SVG}</span>
+                </span>`
               : ""
           }
           <button class="btn btn-ghost btn-sm" id="btn-expand-toggle" type="button">
@@ -2036,7 +2034,7 @@
                     <span class="review-summary-right">
                       <span>Set ${escapeHtml(q.setId)} · Ch ${q.chapter} · ${escapeHtml(q.kLevel)}</span>
                       ${it.flagged ? `<span class="text-warn">⚑</span>` : ""}
-                      <span>${isOpen ? "▴" : "▾"}</span>
+                      <span class="review-chevron ${isOpen ? "is-open" : ""}" aria-hidden="true">${CHEVRON_SVG}</span>
                     </span>
                   </button>
                   ${
@@ -2079,7 +2077,7 @@
                                         ? `<button class="option-main expandable" type="button" data-rev-explain="1" aria-expanded="${revOpen}">
                                             <span class="option-key ${(q.selectCount || 1) > 1 ? "multi" : ""}">${dispLetter}</span>
                                             <span class="option-text">${formatInlineMd(opt.text)}</span>
-                                            <span class="option-chevron" aria-hidden="true">${revOpen ? "▴" : "▾"}</span>
+                                            <span class="option-chevron ${revOpen ? "is-open" : ""}" aria-hidden="true">${CHEVRON_SVG}</span>
                                           </button>`
                                         : `<div class="option-main">
                                             <span class="option-key ${(q.selectCount || 1) > 1 ? "multi" : ""}">${dispLetter}</span>
@@ -2204,7 +2202,7 @@
         if (!box) return;
         const nowOpen = box.hidden;
         box.hidden = !nowOpen;
-        if (chev) chev.textContent = nowOpen ? "▴" : "▾";
+        if (chev) chev.classList.toggle("is-open", nowOpen);
         btn.setAttribute("aria-expanded", String(nowOpen));
       };
     });
