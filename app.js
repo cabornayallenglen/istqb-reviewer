@@ -337,6 +337,12 @@
     return { preamble, perOption };
   }
 
+  function setCollapsibleOpen(el, open) {
+    if (!el) return;
+    el.classList.toggle("is-open", open);
+    el.inert = !open;
+  }
+
   function showToast(msg) {
     const el = document.getElementById("toast");
     if (!el) return;
@@ -940,64 +946,64 @@
               <div class="set-card-meta">Customize the questions</div>
             </div>
 
-            ${
-              customDrawerOpen
-                ? `<div class="custom-drawer-body">
-                    <div class="filter-group">
-                      <div class="filter-label-row">
-                        <span class="filter-label">Chapters</span>
-                        <label class="select-all-toggle">
-                          <span>Select All</span>
-                          <input type="checkbox" id="chk-ch-all" ${builder.chapters.size === 6 ? "checked" : ""} />
-                        </label>
-                      </div>
-                      <div class="pill-row">
-                        ${Object.entries(CHAPTERS)
-                          .map(
-                            ([num, ch]) => `
-                          <button type="button" class="pill ${builder.chapters.has(Number(num)) ? "active" : ""}" data-filter-chapter="${num}">
-                            Ch ${num}: ${escapeHtml(ch.short)}
-                          </button>`
-                          )
-                          .join("")}
-                      </div>
+            <div class="collapsible ${customDrawerOpen ? "is-open" : ""}" id="custom-drawer" ${customDrawerOpen ? "" : "inert"}>
+              <div class="collapsible-inner">
+                <div class="custom-drawer-body">
+                  <div class="filter-group">
+                    <div class="filter-label-row">
+                      <span class="filter-label">Chapters</span>
+                      <label class="select-all-toggle">
+                        <span>Select All</span>
+                        <input type="checkbox" id="chk-ch-all" ${builder.chapters.size === 6 ? "checked" : ""} />
+                      </label>
                     </div>
+                    <div class="pill-row">
+                      ${Object.entries(CHAPTERS)
+                        .map(
+                          ([num, ch]) => `
+                        <button type="button" class="pill ${builder.chapters.has(Number(num)) ? "active" : ""}" data-filter-chapter="${num}">
+                          Ch ${num}: ${escapeHtml(ch.short)}
+                        </button>`
+                        )
+                        .join("")}
+                    </div>
+                  </div>
 
-                    <div class="filter-group">
-                      <div class="filter-label-row"><span class="filter-label">Sets</span></div>
-                      <div class="pill-row">
-                        ${["A", "A-APP", "B", "C", "D"]
-                          .map(
-                            (s) => `
-                          <button type="button" class="pill ${builder.sets.has(s) ? "active" : ""}" data-filter-set="${s}">
-                            ${s === "A-APP" ? "Appendix" : "Set " + s}
-                          </button>`
-                          )
-                          .join("")}
-                      </div>
+                  <div class="filter-group">
+                    <div class="filter-label-row"><span class="filter-label">Sets</span></div>
+                    <div class="pill-row">
+                      ${["A", "A-APP", "B", "C", "D"]
+                        .map(
+                          (s) => `
+                        <button type="button" class="pill ${builder.sets.has(s) ? "active" : ""}" data-filter-set="${s}">
+                          ${s === "A-APP" ? "Appendix" : "Set " + s}
+                        </button>`
+                        )
+                        .join("")}
                     </div>
+                  </div>
 
-                    <div class="filter-group" style="margin-bottom:0;">
-                      <div class="filter-label-row"><span class="filter-label">Status</span></div>
-                      <div class="pill-row">
-                        ${[
-                          ["all", "All"],
-                          ["unseen", "Unseen"],
-                          ["missed", "Missed"],
-                          ["bookmarked", "Bookmarked"],
-                        ]
-                          .map(
-                            ([val, label]) => `
-                          <button type="button" class="pill ${builder.status === val ? "active" : ""}" data-filter-status="${val}">
-                            ${label}
-                          </button>`
-                          )
-                          .join("")}
-                      </div>
+                  <div class="filter-group" style="margin-bottom:0;">
+                    <div class="filter-label-row"><span class="filter-label">Status</span></div>
+                    <div class="pill-row">
+                      ${[
+                        ["all", "All"],
+                        ["unseen", "Unseen"],
+                        ["missed", "Missed"],
+                        ["bookmarked", "Bookmarked"],
+                      ]
+                        .map(
+                          ([val, label]) => `
+                        <button type="button" class="pill ${builder.status === val ? "active" : ""}" data-filter-status="${val}">
+                          ${label}
+                        </button>`
+                        )
+                        .join("")}
                     </div>
-                  </div>`
-                : ""
-            }
+                  </div>
+                </div>
+              </div>
+            </div>
 
             <div class="set-card-actions">
               <button class="btn btn-primary btn-sm" id="btn-custom-start" type="button" ${filteredQs.length === 0 ? "disabled" : ""}>Start</button>
@@ -1065,9 +1071,14 @@
     const weakBtn = document.getElementById("btn-start-weak");
     if (weakBtn) weakBtn.onclick = startWeakAreasDrill;
     document.getElementById("btn-custom-start").onclick = startCustomOrWeightedExam;
-    document.getElementById("btn-toggle-drawer").onclick = () => {
+    document.getElementById("btn-toggle-drawer").onclick = (e) => {
       customDrawerOpen = !customDrawerOpen;
-      renderPracticeTab();
+      const btn = e.currentTarget;
+      const drawer = document.getElementById("custom-drawer");
+      setCollapsibleOpen(drawer, customDrawerOpen);
+      btn.setAttribute("aria-expanded", String(customDrawerOpen));
+      const chev = btn.querySelector(".review-chevron");
+      if (chev) chev.classList.toggle("is-open", customDrawerOpen);
     };
     document.getElementById("select-limit").onchange = (e) => {
       builder.limit = Number(e.target.value);
@@ -1105,36 +1116,34 @@
       };
     });
 
-    if (customDrawerOpen) {
-      const chkAll = document.getElementById("chk-ch-all");
-      if (chkAll) {
-        chkAll.indeterminate = builder.chapters.size > 0 && builder.chapters.size < 6;
-        chkAll.onchange = () => {
-          builder.chapters = chkAll.checked ? new Set([1, 2, 3, 4, 5, 6]) : new Set();
-          renderPracticeTab();
-        };
-      }
-      main.querySelectorAll("[data-filter-chapter]").forEach((b) => {
-        b.onclick = () => {
-          const ch = Number(b.getAttribute("data-filter-chapter"));
-          builder.chapters.has(ch) ? builder.chapters.delete(ch) : builder.chapters.add(ch);
-          renderPracticeTab();
-        };
-      });
-      main.querySelectorAll("[data-filter-set]").forEach((b) => {
-        b.onclick = () => {
-          const s = b.getAttribute("data-filter-set");
-          builder.sets.has(s) ? builder.sets.delete(s) : builder.sets.add(s);
-          renderPracticeTab();
-        };
-      });
-      main.querySelectorAll("[data-filter-status]").forEach((b) => {
-        b.onclick = () => {
-          builder.status = b.getAttribute("data-filter-status");
-          renderPracticeTab();
-        };
-      });
+    const chkAll = document.getElementById("chk-ch-all");
+    if (chkAll) {
+      chkAll.indeterminate = builder.chapters.size > 0 && builder.chapters.size < 6;
+      chkAll.onchange = () => {
+        builder.chapters = chkAll.checked ? new Set([1, 2, 3, 4, 5, 6]) : new Set();
+        renderPracticeTab();
+      };
     }
+    main.querySelectorAll("[data-filter-chapter]").forEach((b) => {
+      b.onclick = () => {
+        const ch = Number(b.getAttribute("data-filter-chapter"));
+        builder.chapters.has(ch) ? builder.chapters.delete(ch) : builder.chapters.add(ch);
+        renderPracticeTab();
+      };
+    });
+    main.querySelectorAll("[data-filter-set]").forEach((b) => {
+      b.onclick = () => {
+        const s = b.getAttribute("data-filter-set");
+        builder.sets.has(s) ? builder.sets.delete(s) : builder.sets.add(s);
+        renderPracticeTab();
+      };
+    });
+    main.querySelectorAll("[data-filter-status]").forEach((b) => {
+      b.onclick = () => {
+        builder.status = b.getAttribute("data-filter-status");
+        renderPracticeTab();
+      };
+    });
   }
 
   // ==================== RENDER: PROGRESS TAB ====================
@@ -1604,7 +1613,15 @@
                       ${reserveChev ? `<span class="option-chevron ${showChev ? "" : "is-hidden"} ${isOptOpen ? "is-open" : ""}" aria-hidden="true">${CHEVRON_SVG}</span>` : ""}
                     </button>
                   </div>
-                  ${inlineExplain ? `<div class="option-explain md-content" ${isOptOpen ? "" : "hidden"}>${renderMarkdown(inlineExplain)}</div>` : ""}
+                  ${
+                    inlineExplain
+                      ? `<div class="collapsible option-explain-wrap ${isOptOpen ? "is-open" : ""}" ${isOptOpen ? "" : "inert"}>
+                          <div class="collapsible-inner">
+                            <div class="option-explain md-content">${renderMarkdown(inlineExplain)}</div>
+                          </div>
+                        </div>`
+                      : ""
+                  }
                 </div>`;
               })
               .join("")}
@@ -1789,28 +1806,15 @@
         const key = btn.getAttribute("data-toggle-explain");
         if (!Array.isArray(item.expandedOpts)) item.expandedOpts = [];
         const wrap = btn.closest(".option-item");
-        const box = wrap?.querySelector(".option-explain");
+        const box = wrap?.querySelector(".option-explain-wrap");
         const chev = btn.querySelector(".option-chevron");
-        const nowOpen = box ? box.hidden : false;
-        if (box) box.hidden = !nowOpen;
+        const nowOpen = box ? !box.classList.contains("is-open") : false;
+        setCollapsibleOpen(box, nowOpen);
         if (chev) chev.classList.toggle("is-open", nowOpen);
         btn.setAttribute("aria-expanded", String(nowOpen));
         const pos = item.expandedOpts.indexOf(key);
         if (nowOpen && pos < 0) item.expandedOpts.push(key);
         else if (!nowOpen && pos >= 0) item.expandedOpts.splice(pos, 1);
-      };
-    });
-
-    main.querySelectorAll("[data-rev-explain]").forEach((btn) => {
-      btn.onclick = () => {
-        const wrap = btn.closest(".option-item");
-        const box = wrap?.querySelector(".option-explain");
-        const chev = btn.querySelector(".option-chevron");
-        if (!box) return;
-        const nowOpen = box.hidden;
-        box.hidden = !nowOpen;
-        if (chev) chev.classList.toggle("is-open", nowOpen);
-        btn.setAttribute("aria-expanded", String(nowOpen));
       };
     });
 
@@ -2021,7 +2025,7 @@
                     ? it.displayOptionKeys.map((k) => optMap.get(k)).filter(Boolean)
                     : q.options;
 
-                const revRationale = isOpen ? splitRationale(q.rationale, displayOpts) : null;
+                const revRationale = splitRationale(q.rationale, displayOpts);
                 const hasRevShared = !!(revRationale && (revRationale.preamble || q.rationaleImage));
 
                 return `
@@ -2037,80 +2041,88 @@
                       <span class="review-chevron ${isOpen ? "is-open" : ""}" aria-hidden="true">${CHEVRON_SVG}</span>
                     </span>
                   </button>
-                  ${
-                    isOpen
-                      ? `<div class="review-body">
-                          <div class="q-meta-bar">
-                            <span class="q-meta-text">Set ${escapeHtml(q.setId)} #${escapeHtml(q.number)} · Ch ${q.chapter} · ${escapeHtml(q.lo)} · ${escapeHtml(q.kLevel)}</span>
-                            <button class="tool-btn ${isBm ? "bookmarked" : ""}" data-rev-bm="${escapeHtml(q.id)}" type="button">
-                              ${isBm ? "★ Saved" : "☆ Save"}
-                            </button>
-                          </div>
+                  <div class="collapsible review-collapse ${isOpen ? "is-open" : ""}" ${isOpen ? "" : "inert"}>
+                    <div class="collapsible-inner">
+                      <div class="review-body">
+                        <div class="q-meta-bar">
+                          <span class="q-meta-text">Set ${escapeHtml(q.setId)} #${escapeHtml(q.number)} · Ch ${q.chapter} · ${escapeHtml(q.lo)} · ${escapeHtml(q.kLevel)}</span>
+                          <button class="tool-btn ${isBm ? "bookmarked" : ""}" data-rev-bm="${escapeHtml(q.id)}" type="button">
+                            ${isBm ? "★ Saved" : "☆ Save"}
+                          </button>
+                        </div>
 
-                          <div class="md-content">${renderMarkdown(q.stem)}</div>
+                        <div class="md-content">${renderMarkdown(q.stem)}</div>
 
-                          ${
-                            q.image
-                              ? `<div class="diagram-box">
-                                  <img src="${escapeHtml(q.image)}" alt="Diagram" data-zoom-img="${escapeHtml(q.image)}" data-zoom-title="Question ${idx + 1} Diagram" />
-                                </div>`
-                              : ""
-                          }
+                        ${
+                          q.image
+                            ? `<div class="diagram-box">
+                                <img src="${escapeHtml(q.image)}" alt="Diagram" data-zoom-img="${escapeHtml(q.image)}" data-zoom-title="Question ${idx + 1} Diagram" />
+                              </div>`
+                            : ""
+                        }
 
-                          <div class="options-list">
-                            ${displayOpts
-                              .map((opt, optIdx) => {
-                                const dispLetter = LETTERS[optIdx] || opt.key;
-                                const sel = (it.selected || []).includes(opt.key);
-                                const right = q.correctAnswers.includes(opt.key);
-                                let cls = "option-item locked";
-                                if (sel && right) cls += " correct";
-                                else if (sel && !right) cls += " wrong";
-                                else if (!sel && right) cls += " missed-correct";
-                                const revExplain = revRationale.perOption[opt.key] || "";
-                                const revOpen = !!(revExplain && (sel || ((!it.selected || !it.selected.length) && right)));
-                                return `
-                                <div class="${cls}">
-                                  <div class="option-row">
-                                    ${
-                                      revExplain
-                                        ? `<button class="option-main expandable" type="button" data-rev-explain="1" aria-expanded="${revOpen}">
-                                            <span class="option-key ${(q.selectCount || 1) > 1 ? "multi" : ""}">${dispLetter}</span>
-                                            <span class="option-text">${formatInlineMd(opt.text)}</span>
-                                            <span class="option-chevron ${revOpen ? "is-open" : ""}" aria-hidden="true">${CHEVRON_SVG}</span>
-                                          </button>`
-                                        : `<div class="option-main">
-                                            <span class="option-key ${(q.selectCount || 1) > 1 ? "multi" : ""}">${dispLetter}</span>
-                                            <span class="option-text">${formatInlineMd(opt.text)}</span>
-                                          </div>`
-                                    }
-                                  </div>
-                                  ${revExplain ? `<div class="option-explain md-content" ${revOpen ? "" : "hidden"}>${renderMarkdown(revExplain)}</div>` : ""}
-                                </div>`;
-                              })
-                              .join("")}
-                          </div>
+                        <div class="options-list">
+                          ${displayOpts
+                            .map((opt, optIdx) => {
+                              const dispLetter = LETTERS[optIdx] || opt.key;
+                              const sel = (it.selected || []).includes(opt.key);
+                              const right = q.correctAnswers.includes(opt.key);
+                              let cls = "option-item locked";
+                              if (sel && right) cls += " correct";
+                              else if (sel && !right) cls += " wrong";
+                              else if (!sel && right) cls += " missed-correct";
+                              const revExplain = revRationale.perOption[opt.key] || "";
+                              const revOpen = !!(revExplain && (sel || ((!it.selected || !it.selected.length) && right)));
+                              return `
+                              <div class="${cls}">
+                                <div class="option-row">
+                                  ${
+                                    revExplain
+                                      ? `<button class="option-main expandable" type="button" data-rev-explain="1" aria-expanded="${revOpen}">
+                                          <span class="option-key ${(q.selectCount || 1) > 1 ? "multi" : ""}">${dispLetter}</span>
+                                          <span class="option-text">${formatInlineMd(opt.text)}</span>
+                                          <span class="option-chevron ${revOpen ? "is-open" : ""}" aria-hidden="true">${CHEVRON_SVG}</span>
+                                        </button>`
+                                      : `<div class="option-main">
+                                          <span class="option-key ${(q.selectCount || 1) > 1 ? "multi" : ""}">${dispLetter}</span>
+                                          <span class="option-text">${formatInlineMd(opt.text)}</span>
+                                        </div>`
+                                  }
+                                </div>
+                                ${
+                                  revExplain
+                                    ? `<div class="collapsible option-explain-wrap ${revOpen ? "is-open" : ""}" ${revOpen ? "" : "inert"}>
+                                        <div class="collapsible-inner">
+                                          <div class="option-explain md-content">${renderMarkdown(revExplain)}</div>
+                                        </div>
+                                      </div>`
+                                    : ""
+                                }
+                              </div>`;
+                            })
+                            .join("")}
+                        </div>
 
-                          ${
-                            hasRevShared
-                              ? `<div class="rationale-box ${it.correct ? "is-correct" : "is-wrong"}">
-                                  <div class="rationale-head">Explanation</div>
-                                  <div class="rationale-body md-content">
-                                    ${revRationale.preamble ? renderMarkdown(revRationale.preamble) : ""}
-                                    ${
-                                      q.rationaleImage
-                                        ? `<div class="diagram-box" style="margin-top:12px;">
-                                            <img src="${escapeHtml(q.rationaleImage)}" alt="Rationale diagram" data-zoom-img="${escapeHtml(q.rationaleImage)}" data-zoom-title="Annotated Rationale Diagram" />
-                                          </div>`
-                                        : ""
-                                    }
-                                  </div>
-                                </div>`
-                              : ""
-                          }
-                        </div>`
-                      : ""
-                  }
+                        ${
+                          hasRevShared
+                            ? `<div class="rationale-box ${it.correct ? "is-correct" : "is-wrong"}">
+                                <div class="rationale-head">Explanation</div>
+                                <div class="rationale-body md-content">
+                                  ${revRationale.preamble ? renderMarkdown(revRationale.preamble) : ""}
+                                  ${
+                                    q.rationaleImage
+                                      ? `<div class="diagram-box" style="margin-top:12px;">
+                                          <img src="${escapeHtml(q.rationaleImage)}" alt="Rationale diagram" data-zoom-img="${escapeHtml(q.rationaleImage)}" data-zoom-title="Annotated Rationale Diagram" />
+                                        </div>`
+                                      : ""
+                                  }
+                                </div>
+                              </div>`
+                            : ""
+                        }
+                      </div>
+                    </div>
+                  </div>
                 </article>`;
               })
               .join("")
@@ -2138,13 +2150,37 @@
       window.scrollTo(0, 0);
     };
 
+    function syncReviewCardDom(idx, open) {
+      const card = document.getElementById(`rev-card-${idx}`);
+      if (!card) return;
+      const btn = card.querySelector("[data-toggle-rev]");
+      const col = card.querySelector(".review-collapse");
+      const chev = btn?.querySelector(".review-chevron");
+      setCollapsibleOpen(col, open);
+      if (btn) btn.setAttribute("aria-expanded", String(open));
+      if (chev) chev.classList.toggle("is-open", open);
+    }
+
+    function syncExpandAllLabel() {
+      const toggleBtn = document.getElementById("btn-expand-toggle");
+      if (!toggleBtn) return;
+      const allOpen = filteredItems.length > 0 && filteredItems.every(({ idx }) => resultView.expanded.has(idx));
+      toggleBtn.textContent = allOpen ? "Collapse all" : "Expand all";
+    }
+
     main.querySelectorAll("[data-jump-rev]").forEach((btn) => {
       btn.onclick = () => {
         const idx = Number(btn.getAttribute("data-jump-rev"));
-        resultView.filter = "all";
-        resultView.chapterFilter = "all";
+        const needReset = resultView.filter !== "all" || resultView.chapterFilter !== "all";
         resultView.expanded.add(idx);
-        renderResults();
+        if (needReset) {
+          resultView.filter = "all";
+          resultView.chapterFilter = "all";
+          renderResults();
+        } else {
+          syncReviewCardDom(idx, true);
+          syncExpandAllLabel();
+        }
         const card = document.getElementById(`rev-card-${idx}`);
         if (card) card.scrollIntoView({ behavior: "smooth", block: "start" });
       };
@@ -2167,16 +2203,23 @@
 
     document.getElementById("btn-expand-toggle").onclick = () => {
       const allOpen = filteredItems.every(({ idx }) => resultView.expanded.has(idx));
-      if (allOpen) filteredItems.forEach(({ idx }) => resultView.expanded.delete(idx));
-      else filteredItems.forEach(({ idx }) => resultView.expanded.add(idx));
-      renderResults();
+      const nextOpen = !allOpen;
+      filteredItems.forEach(({ idx }) => {
+        if (nextOpen) resultView.expanded.add(idx);
+        else resultView.expanded.delete(idx);
+        syncReviewCardDom(idx, nextOpen);
+      });
+      syncExpandAllLabel();
     };
 
     main.querySelectorAll("[data-toggle-rev]").forEach((btn) => {
       btn.onclick = () => {
         const idx = Number(btn.getAttribute("data-toggle-rev"));
-        resultView.expanded.has(idx) ? resultView.expanded.delete(idx) : resultView.expanded.add(idx);
-        renderResults();
+        const nextOpen = !resultView.expanded.has(idx);
+        if (nextOpen) resultView.expanded.add(idx);
+        else resultView.expanded.delete(idx);
+        syncReviewCardDom(idx, nextOpen);
+        syncExpandAllLabel();
       };
     });
 
@@ -2197,11 +2240,11 @@
     main.querySelectorAll("[data-rev-explain]").forEach((btn) => {
       btn.onclick = () => {
         const wrap = btn.closest(".option-item");
-        const box = wrap?.querySelector(".option-explain");
+        const box = wrap?.querySelector(".option-explain-wrap");
         const chev = btn.querySelector(".option-chevron");
         if (!box) return;
-        const nowOpen = box.hidden;
-        box.hidden = !nowOpen;
+        const nowOpen = !box.classList.contains("is-open");
+        setCollapsibleOpen(box, nowOpen);
         if (chev) chev.classList.toggle("is-open", nowOpen);
         btn.setAttribute("aria-expanded", String(nowOpen));
       };

@@ -424,6 +424,28 @@ button, a, select, [role="button"] {
 
 .custom-card {
   grid-column: 1 / -1;
+  gap: 0;
+}
+
+.custom-card .set-card-actions {
+  margin-top: 16px;
+}
+
+.collapsible {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 0.2s cubic-bezier(0.2, 0, 0, 1), opacity 0.16s ease;
+}
+
+.collapsible.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.collapsible-inner {
+  overflow: hidden;
+  min-height: 0;
 }
 
 .set-card {
@@ -476,6 +498,7 @@ button, a, select, [role="button"] {
 }
 
 .custom-drawer-body {
+  margin-top: 14px;
   padding-top: 14px;
   border-top: 1px solid var(--border);
 }
@@ -1130,7 +1153,8 @@ button, a, select, [role="button"] {
 }
 
 .option-explain {
-  padding: 0 16px 12px 52px;
+  padding: 10px 16px 12px 52px;
+  border-top: 1px dashed var(--border);
   font-size: 13.5px;
   line-height: 1.58;
   color: var(--text-muted);
@@ -1180,9 +1204,19 @@ button, a, select, [role="button"] {
 }
 
 .option-item.missed-correct {
+  position: relative;
   border-color: var(--success-border);
-  box-shadow: inset 3px 0 0 var(--success);
   background: var(--success-bg);
+}
+
+.option-item.missed-correct::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: calc(var(--radius-sm) - 1.5px);
+  box-shadow: inset 3px 0 0 var(--success);
+  pointer-events: none;
+  z-index: 2;
 }
 
 .option-main {
@@ -1221,7 +1255,7 @@ button, a, select, [role="button"] {
   justify-content: center;
   margin-top: 4px;
   color: var(--text-muted);
-  transition: opacity 0.15s ease, transform 0.16s ease;
+  transition: opacity 0.16s ease, transform 0.2s cubic-bezier(0.2, 0, 0, 1);
 }
 
 .option-chevron.is-open,
@@ -1239,11 +1273,7 @@ button, a, select, [role="button"] {
   align-items: center;
   justify-content: center;
   color: var(--text-muted);
-  transition: transform 0.16s ease;
-}
-
-.option-explain[hidden] {
-  display: none;
+  transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1);
 }
 
 .option-key {
@@ -2172,6 +2202,12 @@ kbd {
     padding: 14px 16px;
     gap: 12px;
   }
+  .custom-card {
+    gap: 0;
+  }
+  .custom-card .set-card-actions {
+    margin-top: 12px;
+  }
   .set-card-title {
     font-size: 15px;
   }
@@ -2302,7 +2338,6 @@ kbd {
   }
   .option-explain {
     padding: 8px 11px 11px 11px;
-    border-top: 1px dashed var(--border);
     font-size: 13px;
     line-height: 1.5;
   }
