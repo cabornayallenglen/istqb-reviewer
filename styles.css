@@ -402,18 +402,9 @@ button, a, select, [role="button"] {
 .mode-bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
   flex-wrap: wrap;
   margin-bottom: 14px;
-}
-
-.mode-timer {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--text-muted);
-  font-size: 13px;
 }
 
 .sets-grid {
@@ -510,6 +501,10 @@ button, a, select, [role="button"] {
 /* Custom Drill Controls */
 .filter-group {
   margin-bottom: 14px;
+}
+
+.filter-group:last-child {
+  margin-bottom: 0;
 }
 
 .filter-label-row {
@@ -2157,22 +2152,6 @@ kbd {
     width: 100%;
     display: grid;
     grid-template-columns: 1fr 1fr;
-  }
-  .mode-timer {
-    width: 100%;
-    justify-content: space-between;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    padding: 0 4px 0 12px;
-    height: 38px;
-  }
-  .mode-timer .select-control.sm {
-    border: none;
-    background: transparent;
-    min-height: 0;
-    height: 34px;
-    padding: 0 28px 0 8px;
   }
   .sets-grid {
     grid-template-columns: 1fr;

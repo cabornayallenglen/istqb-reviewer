@@ -42,7 +42,6 @@
     return {
       theme: "light",
       soundEnabled: true,
-      examMinutes: 60,
       practiceMode: "study",
       stats: {},
       bookmarks: [],
@@ -136,7 +135,8 @@
 
   const builder = {
     chapters: new Set([1, 2, 3, 4, 5, 6]),
-    sets: new Set(["A", "A-APP", "B", "C", "D"]),
+    kLevels: new Set(["K1", "K2", "K3"]),
+    sets: new Set(["A", "B", "C", "D", "A-APP"]),
     status: "all",
     limit: 40,
   };
@@ -356,6 +356,7 @@
 
   function questionMatchesBuilder(q) {
     if (!builder.chapters.has(q.chapter)) return false;
+    if (!builder.kLevels.has(q.kLevel)) return false;
     const setKey = q.setId === "A" && q.isAppendix ? "A-APP" : q.setId;
     if (!builder.sets.has(setKey)) return false;
     const st = progress.stats[q.id];
@@ -759,14 +760,14 @@
   }
 
   function examTimeSecForCount(count) {
-    if (progress.examMinutes <= 0) return 0;
-    return Math.max(1, Math.round((count / 40) * progress.examMinutes)) * 60;
+    return Math.max(1, count) * 90;
   }
 
   function startCustomOrWeightedExam() {
     const mode = activePracticeMode();
     const isDefaultAll =
       builder.chapters.size === 6 &&
+      builder.kLevels.size === 3 &&
       builder.sets.size === 5 &&
       builder.status === "all" &&
       builder.limit === 40;
@@ -784,7 +785,7 @@
     }
 
     startSession({
-      title: `Custom Exam (${qs.length})`,
+      title: `Custom Set (${qs.length})`,
       mode,
       questions: qs,
       timeLimitSec: mode === "exam" ? examTimeSecForCount(qs.length) : 0,
@@ -792,24 +793,30 @@
     });
   }
 
-  function startWeakAreasDrill() {
+  function startMissedDrill() {
     const mode = activePracticeMode();
     const missed = ALL_QUESTIONS.filter((q) => {
       const st = progress.stats[q.id];
       return st && st.attempts > 0 && !st.lastCorrect;
     });
-    const bookmarked = ALL_QUESTIONS.filter((q) => progress.bookmarks.includes(q.id));
-    const map = new Map();
-    for (const q of [...missed, ...bookmarked]) map.set(q.id, q);
-    const list = Array.from(map.values());
-
-    if (!list.length) return;
-    const capped = shuffle(list).slice(0, 30);
+    if (!missed.length) return;
     startSession({
-      title: `Weak Areas (${capped.length}${list.length > 30 ? " of " + list.length : ""})`,
+      title: `Missed Questions (${missed.length})`,
       mode,
-      questions: capped,
-      timeLimitSec: mode === "exam" ? examTimeSecForCount(capped.length) : 0,
+      questions: shuffle(missed),
+      timeLimitSec: mode === "exam" ? examTimeSecForCount(missed.length) : 0,
+    });
+  }
+
+  function startSavedDrill() {
+    const mode = activePracticeMode();
+    const saved = ALL_QUESTIONS.filter((q) => progress.bookmarks.includes(q.id));
+    if (!saved.length) return;
+    startSession({
+      title: `Saved Questions (${saved.length})`,
+      mode,
+      questions: shuffle(saved),
+      timeLimitSec: mode === "exam" ? examTimeSecForCount(saved.length) : 0,
     });
   }
 
@@ -853,14 +860,12 @@
     const stats = computeStats();
     const savedSnap = loadSavedSession();
     const filteredQs = ALL_QUESTIONS.filter(questionMatchesBuilder);
-    const weakCount = stats.missed + progress.bookmarks.filter((id) => {
-      const st = progress.stats[id];
-      return !(st && st.attempts > 0 && !st.lastCorrect);
-    }).length;
+    const missedCount = stats.missed;
+    const savedCount = ALL_QUESTIONS.filter((q) => progress.bookmarks.includes(q.id)).length;
 
     const sets = EXAMS.map((ex) => ({
       key: ex.setId,
-      title: `Sample Exam Set ${ex.setId}`,
+      title: `Sample Set ${ex.setId}`,
       questions: ex.questions.filter((q) => !q.isAppendix).map((q) => QUESTION_MAP.get(q.id)),
     }));
 
@@ -877,12 +882,46 @@
     const limitChoices = [10, 20, 40, 60, totalPool];
     const mode = activePracticeMode();
     const isExam = mode === "exam";
-    const weakMeta = [
-      stats.missed > 0 ? `${stats.missed} missed` : "",
-      progress.bookmarks.length > 0 ? `${progress.bookmarks.length} saved` : "",
-    ]
-      .filter(Boolean)
-      .join(" · ");
+    const sessionCount = Math.min(builder.limit, filteredQs.length);
+    const customSummary = (() => {
+      const parts = [];
+      if (builder.chapters.size === 6) {
+        parts.push("All chapters");
+      } else if (builder.chapters.size === 0) {
+        parts.push("No chapters");
+      } else if (builder.chapters.size === 1) {
+        const ch = Array.from(builder.chapters)[0];
+        parts.push(`Ch ${ch}: ${CHAPTERS[ch].short}`);
+      } else {
+        const sorted = Array.from(builder.chapters).sort((a, b) => a - b);
+        parts.push(`Ch ${sorted.join(", ")}`);
+      }
+
+      const setOrder = ["A", "B", "C", "D", "A-APP"];
+      if (builder.sets.size === 5) {
+        parts.push("All sets");
+      } else if (builder.sets.size === 0) {
+        parts.push("No sets");
+      } else {
+        const chosen = setOrder.filter((s) => builder.sets.has(s)).map((s) => (s === "A-APP" ? "Appendix" : "Set " + s));
+        parts.push(chosen.join(", "));
+      }
+
+      if (builder.kLevels.size === 0) {
+        parts.push("No K-levels");
+      } else if (builder.kLevels.size < 3) {
+        const ks = K_LEVELS.filter((k) => builder.kLevels.has(k));
+        parts.push(ks.join(", "));
+      }
+
+      if (builder.status !== "all") {
+        const labels = { unseen: "Unseen", missed: "Missed", bookmarked: "Saved" };
+        parts.push(labels[builder.status] || builder.status);
+      }
+
+      parts.push(`${sessionCount} ${sessionCount === 1 ? "Q" : "Qs"}`);
+      return parts.join(" · ");
+    })();
 
     const html = `
       <div class="practice-wrap">
@@ -906,28 +945,13 @@
             <button class="nav-tab ${!isExam ? "active" : ""}" data-set-mode="study" type="button">Study</button>
             <button class="nav-tab ${isExam ? "active" : ""}" data-set-mode="exam" type="button">Exam</button>
           </div>
-          ${
-            isExam
-              ? `<label class="mode-timer" title="Timer duration for Exam Mode">
-                  <span>Timer</span>
-                  <span class="select-wrap">
-                    <select class="select-control sm" id="select-timer">
-                      <option value="60" ${progress.examMinutes === 60 ? "selected" : ""}>60 min</option>
-                      <option value="75" ${progress.examMinutes === 75 ? "selected" : ""}>75 min</option>
-                      <option value="0" ${progress.examMinutes === 0 ? "selected" : ""}>Untimed</option>
-                    </select>
-                    <span class="select-chevron" aria-hidden="true">${CHEVRON_SVG}</span>
-                  </span>
-                </label>`
-              : ""
-          }
         </div>
 
         <section class="sets-grid">
           <div class="card set-card custom-card">
             <div>
               <div class="custom-card-top">
-                <h2 class="set-card-title">Custom Exam</h2>
+                <h2 class="set-card-title">Custom Set</h2>
                 <div class="custom-card-controls">
                   <span class="select-wrap">
                     <select class="select-control sm" id="select-limit" aria-label="Question limit" title="Question limit">
@@ -943,7 +967,7 @@
                   </button>
                 </div>
               </div>
-              <div class="set-card-meta">Customize the questions</div>
+              <div class="set-card-meta">${escapeHtml(customSummary)}</div>
             </div>
 
             <div class="collapsible ${customDrawerOpen ? "is-open" : ""}" id="custom-drawer" ${customDrawerOpen ? "" : "inert"}>
@@ -972,7 +996,7 @@
                   <div class="filter-group">
                     <div class="filter-label-row"><span class="filter-label">Sets</span></div>
                     <div class="pill-row">
-                      ${["A", "A-APP", "B", "C", "D"]
+                      ${["A", "B", "C", "D", "A-APP"]
                         .map(
                           (s) => `
                         <button type="button" class="pill ${builder.sets.has(s) ? "active" : ""}" data-filter-set="${s}">
@@ -983,14 +1007,26 @@
                     </div>
                   </div>
 
-                  <div class="filter-group" style="margin-bottom:0;">
+                  <div class="filter-group">
+                    <div class="filter-label-row"><span class="filter-label">K-Level</span></div>
+                    <div class="pill-row">
+                      ${K_LEVELS.map(
+                        (k) => `
+                        <button type="button" class="pill ${builder.kLevels.has(k) ? "active" : ""}" data-filter-k="${k}">
+                          ${k}
+                        </button>`
+                      ).join("")}
+                    </div>
+                  </div>
+
+                  <div class="filter-group">
                     <div class="filter-label-row"><span class="filter-label">Status</span></div>
                     <div class="pill-row">
                       ${[
                         ["all", "All"],
                         ["unseen", "Unseen"],
                         ["missed", "Missed"],
-                        ["bookmarked", "Bookmarked"],
+                        ["bookmarked", "Saved"],
                       ]
                         .map(
                           ([val, label]) => `
@@ -1011,14 +1047,28 @@
           </div>
 
           ${
-            weakCount > 0
+            missedCount > 0
               ? `<div class="card set-card">
                   <div>
-                    <h2 class="set-card-title">Drill Weak</h2>
-                    <div class="set-card-meta">${weakMeta}</div>
+                    <h2 class="set-card-title">Missed Questions</h2>
+                    <div class="set-card-meta">${missedCount} ${missedCount === 1 ? "Q" : "Qs"}</div>
                   </div>
                   <div class="set-card-actions">
-                    <button class="btn btn-primary btn-sm" id="btn-start-weak" type="button">Start</button>
+                    <button class="btn btn-primary btn-sm" id="btn-start-missed" type="button">Start</button>
+                  </div>
+                </div>`
+              : ""
+          }
+
+          ${
+            savedCount > 0
+              ? `<div class="card set-card">
+                  <div>
+                    <h2 class="set-card-title">Saved Questions</h2>
+                    <div class="set-card-meta">${savedCount} ${savedCount === 1 ? "Q" : "Qs"}</div>
+                  </div>
+                  <div class="set-card-actions">
+                    <button class="btn btn-primary btn-sm" id="btn-start-saved" type="button">Start</button>
                   </div>
                 </div>`
               : ""
@@ -1068,8 +1118,10 @@
       };
     }
 
-    const weakBtn = document.getElementById("btn-start-weak");
-    if (weakBtn) weakBtn.onclick = startWeakAreasDrill;
+    const missedBtn = document.getElementById("btn-start-missed");
+    if (missedBtn) missedBtn.onclick = startMissedDrill;
+    const savedBtn = document.getElementById("btn-start-saved");
+    if (savedBtn) savedBtn.onclick = startSavedDrill;
     document.getElementById("btn-custom-start").onclick = startCustomOrWeightedExam;
     document.getElementById("btn-toggle-drawer").onclick = (e) => {
       customDrawerOpen = !customDrawerOpen;
@@ -1084,13 +1136,6 @@
       builder.limit = Number(e.target.value);
       renderPracticeTab();
     };
-    const timerSelect = document.getElementById("select-timer");
-    if (timerSelect) {
-      timerSelect.onchange = (e) => {
-        progress.examMinutes = Number(e.target.value);
-        saveProgress();
-      };
-    }
 
     main.querySelectorAll("[data-set-mode]").forEach((btn) => {
       btn.onclick = () => {
@@ -1131,6 +1176,13 @@
         renderPracticeTab();
       };
     });
+    main.querySelectorAll("[data-filter-k]").forEach((b) => {
+      b.onclick = () => {
+        const k = b.getAttribute("data-filter-k");
+        builder.kLevels.has(k) ? builder.kLevels.delete(k) : builder.kLevels.add(k);
+        renderPracticeTab();
+      };
+    });
     main.querySelectorAll("[data-filter-set]").forEach((b) => {
       b.onclick = () => {
         const s = b.getAttribute("data-filter-set");
@@ -1167,7 +1219,7 @@
         <div class="card kpi-tile">
           <div class="kpi-label">Missed</div>
           <div class="kpi-value ${stats.missed > 0 ? "text-warn" : ""}">${stats.missed}</div>
-          ${progress.bookmarks.length ? `<div class="kpi-sub">${progress.bookmarks.length} bookmarked</div>` : ""}
+          ${progress.bookmarks.length ? `<div class="kpi-sub">${progress.bookmarks.length} saved</div>` : ""}
         </div>
         <div class="card kpi-tile">
           <div class="kpi-label">Exams Passed</div>
@@ -1355,15 +1407,13 @@
     document.getElementById("btn-reset-progress").onclick = () => {
       showConfirm({
         title: "Reset All Progress?",
-        bodyHtml: "<p>This clears all saved stats, bookmarks, and session history in this browser.</p>",
+        bodyHtml: "<p>This clears all progress stats, saved questions, and session history in this browser.</p>",
         okLabel: "Reset",
         okClass: "btn-danger",
         onConfirm: () => {
           const theme = progress.theme;
-          const mins = progress.examMinutes;
           progress = defaultProgress();
           progress.theme = theme;
-          progress.examMinutes = mins;
           clearSavedSession();
           saveProgress();
           render();
@@ -1556,7 +1606,7 @@
               </button>
               ${
                 session.mode === "study"
-                  ? `<button class="tool-btn ${isBookmarked ? "bookmarked" : ""}" id="btn-bookmark" type="button" title="Bookmark (B)">
+                  ? `<button class="tool-btn ${isBookmarked ? "bookmarked" : ""}" id="btn-bookmark" type="button" title="Save (S)">
                       ${saveSvg}<span>${isBookmarked ? "Saved" : "Save"}</span>
                     </button>`
                   : ""
@@ -2524,7 +2574,7 @@
       renderQuiz();
       return;
     }
-    if (keyLower === "b" && session.mode === "study") {
+    if (keyLower === "s" && session.mode === "study") {
       e.preventDefault();
       toggleBookmarkInQuiz(item.q.id);
       return;
